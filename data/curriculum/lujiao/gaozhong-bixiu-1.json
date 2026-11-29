@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "phase": "高中",
+  "version": { "code": "lujiao", "name": "鲁教版", "publisher": "山东教育出版社", "edition": "2019" },
+  "volume": { "code": "lujiao-gz-bx1", "name": "必修 第一册", "stage": "必修", "order": 1 },
+  "source": {
+    "platform": "国家中小学智慧教育平台",
+    "resource_id": "8fdae729-505e-47b2-b351-fc9bb3bd02a4",
+    "resource_url": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=8fdae729-505e-47b2-b351-fc9bb3bd02a4&catalogType=tchMaterial&subCatalog=dzjc",
+    "fetched_at": "2026-11-29",
+    "method": "toc-page-images",
+    "toc_pages": [6, 7],
+    "platform_node_count": 20,
+    "verified": true
+  },
+  "units": [
+    {
+      "code": "lujiao-gz-bx1-u1",
+      "name": "第一单元 从宇宙看地球",
+      "order": 1,
+      "knowledge_codes": ["nature.universe"],
+      "sections": [
+        { "code": "lujiao-gz-bx1-u1s1", "name": "第一节 地球的宇宙环境", "kind": "section", "order": 1, "page": 2, "knowledge_codes": ["nature.universe.environment"] },
+        { "code": "lujiao-gz-bx1-u1s2", "name": "第二节 地球的形成与演化", "kind": "section", "order": 2, "page": 11, "knowledge_codes": ["nature.universe.history"] },
+        { "code": "lujiao-gz-bx1-u1s3", "name": "第三节 地球的圈层结构", "kind": "section", "order": 3, "page": 18, "knowledge_codes": ["nature.universe.layers"] },
+        { "code": "lujiao-gz-bx1-u1a1", "name": "单元活动 判别地理方向", "kind": "activity", "order": 4, "page": 21, "knowledge_codes": ["tools.map.scale"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-bx1-u2",
+      "name": "第二单元 从地球圈层看地表环境",
+      "order": 2,
+      "knowledge_codes": ["nature"],
+      "sections": [
+        { "code": "lujiao-gz-bx1-u2s1", "name": "第一节 大气圈与大气运动", "kind": "section", "order": 1, "page": 26, "knowledge_codes": ["nature.atmos.composition", "nature.atmos.heating", "nature.atmos.circulation"] },
+        { "code": "lujiao-gz-bx1-u2s2", "name": "第二节 水圈与水循环", "kind": "section", "order": 2, "page": 34, "knowledge_codes": ["nature.water.cycle"] },
+        { "code": "lujiao-gz-bx1-u2s3", "name": "第三节 生物圈与植被", "kind": "section", "order": 3, "page": 45, "knowledge_codes": ["nature.soilveg.vegetation"] },
+        { "code": "lujiao-gz-bx1-u2a1", "name": "单元活动 学会自然地理野外考察", "kind": "activity", "order": 4, "page": 53, "knowledge_codes": ["tools.practice.fieldwork"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-bx1-u3",
+      "name": "第三单元 从圈层作用看地貌与土壤",
+      "order": 3,
+      "knowledge_codes": ["nature.landform", "nature.soilveg"],
+      "sections": [
+        { "code": "lujiao-gz-bx1-u3s1", "name": "第一节 走近桂林山水", "kind": "section", "order": 1, "page": 61, "knowledge_codes": ["nature.landform.karst"] },
+        { "code": "lujiao-gz-bx1-u3s2", "name": "第二节 走进敦煌风成地貌的世界", "kind": "section", "order": 2, "page": 67, "knowledge_codes": ["nature.landform.aeolian"] },
+        { "code": "lujiao-gz-bx1-u3s3", "name": "第三节 探秘澜沧江—湄公河流域的河流地貌", "kind": "section", "order": 3, "page": 71, "knowledge_codes": ["nature.landform.fluvial"] },
+        { "code": "lujiao-gz-bx1-u3s4", "name": "第四节 分析土壤形成的原因", "kind": "section", "order": 4, "page": 77, "knowledge_codes": ["nature.soilveg.soil"] },
+        { "code": "lujiao-gz-bx1-u3a1", "name": "单元活动 学用地形图探究地貌特征", "kind": "activity", "order": 5, "page": 82, "knowledge_codes": ["tools.map.contour"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-bx1-u4",
+      "name": "第四单元 从人地作用看自然灾害",
+      "order": 4,
+      "knowledge_codes": ["nature.hazard"],
+      "sections": [
+        { "code": "lujiao-gz-bx1-u4s1", "name": "第一节 自然灾害的成因", "kind": "section", "order": 1, "page": 89, "knowledge_codes": ["nature.hazard.meteorological", "nature.hazard.geological"] },
+        { "code": "lujiao-gz-bx1-u4s2", "name": "第二节 自然灾害的防避", "kind": "section", "order": 2, "page": 98, "knowledge_codes": ["nature.hazard.prevention"] },
+        { "code": "lujiao-gz-bx1-u4a1", "name": "单元活动 地理信息技术应用", "kind": "activity", "order": 3, "page": 106, "knowledge_codes": ["tools.gis.rs", "tools.gis.gis"] }
+      ]
+    }
+  ]
+}

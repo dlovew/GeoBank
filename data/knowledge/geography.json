@@ -1,0 +1,270 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "standard": "普通高中地理课程标准（2017年版2020年修订）",
+  "updated_at": "2026-11-29",
+  "levels": ["领域", "专题", "考点"],
+  "nodes": [
+    {
+      "code": "nature",
+      "name": "自然地理",
+      "level": 1,
+      "aliases": ["必修一", "自然地理基础"],
+      "children": [
+        {
+          "code": "nature.universe",
+          "name": "宇宙中的地球",
+          "level": 2,
+          "aliases": ["地球的宇宙环境"],
+          "children": [
+            { "code": "nature.universe.environment", "name": "地球的宇宙环境", "level": 3, "aliases": ["天体系统", "地球存在生命的条件"] },
+            { "code": "nature.universe.sun", "name": "太阳对地球的影响", "level": 3, "aliases": ["太阳辐射", "太阳活动"] },
+            { "code": "nature.universe.history", "name": "地球的演化历史", "level": 3, "aliases": ["地质年代", "生物演化"] },
+            { "code": "nature.universe.layers", "name": "地球的圈层结构", "level": 3, "aliases": ["内部圈层", "外部圈层"] }
+          ]
+        },
+        {
+          "code": "nature.motion",
+          "name": "地球运动",
+          "level": 2,
+          "children": [
+            { "code": "nature.motion.rotation", "name": "地球自转的地理意义", "level": 3, "aliases": ["地方时", "地转偏向"] },
+            { "code": "nature.motion.revolution", "name": "地球公转的地理意义", "level": 3, "aliases": ["正午太阳高度", "昼夜长短", "四季五带"] }
+          ]
+        },
+        {
+          "code": "nature.atmos",
+          "name": "地球上的大气",
+          "level": 2,
+          "aliases": ["大气圈"],
+          "children": [
+            { "code": "nature.atmos.composition", "name": "大气的组成与垂直分层", "level": 3 },
+            { "code": "nature.atmos.heating", "name": "大气的受热过程", "level": 3, "aliases": ["大气受热过程", "温室效应", "大气逆辐射"] },
+            { "code": "nature.atmos.circulation", "name": "大气运动", "level": 3, "aliases": ["热力环流", "风的形成"] },
+            { "code": "nature.atmos.global", "name": "气压带、风带与季风环流", "level": 3, "aliases": ["三圈环流", "季风"] },
+            { "code": "nature.atmos.weather", "name": "常见的天气系统", "level": 3, "aliases": ["锋面系统", "气旋与反气旋"] },
+            { "code": "nature.atmos.climate", "name": "气候类型与气候变化", "level": 3, "aliases": ["气候类型判断", "全球变暖"] }
+          ]
+        },
+        {
+          "code": "nature.water",
+          "name": "地球上的水",
+          "level": 2,
+          "aliases": ["水圈"],
+          "children": [
+            { "code": "nature.water.cycle", "name": "水循环", "level": 3, "aliases": ["水循环的意义"] },
+            { "code": "nature.water.landwater", "name": "陆地水体及其相互关系", "level": 3, "aliases": ["河流补给"] },
+            { "code": "nature.water.ocean", "name": "海水的性质与运动", "level": 3, "aliases": ["海水温度", "海水盐度", "潮汐", "波浪"] },
+            { "code": "nature.water.current", "name": "洋流及其影响", "level": 3 },
+            { "code": "nature.water.airsea", "name": "海-气相互作用", "level": 3, "aliases": ["厄尔尼诺", "拉尼娜"] }
+          ]
+        },
+        {
+          "code": "nature.landform",
+          "name": "地貌",
+          "level": 2,
+          "aliases": ["地表形态"],
+          "children": [
+            { "code": "nature.landform.internal", "name": "内力作用与地表形态", "level": 3, "aliases": ["板块运动", "地质构造"] },
+            { "code": "nature.landform.karst", "name": "喀斯特地貌", "level": 3, "aliases": ["流水溶蚀"] },
+            { "code": "nature.landform.aeolian", "name": "风沙地貌", "level": 3, "aliases": ["风成地貌", "雅丹", "沙丘"] },
+            { "code": "nature.landform.fluvial", "name": "河流地貌", "level": 3, "aliases": ["流水地貌", "峡谷", "冲积扇"] },
+            { "code": "nature.landform.coastal", "name": "海岸地貌", "level": 3 },
+            { "code": "nature.landform.glacial", "name": "冰川地貌", "level": 3 },
+            { "code": "nature.landform.human", "name": "人类活动与地表形态", "level": 3 }
+          ]
+        },
+        {
+          "code": "nature.soilveg",
+          "name": "植被与土壤",
+          "level": 2,
+          "children": [
+            { "code": "nature.soilveg.vegetation", "name": "植被与环境", "level": 3, "aliases": ["植被类型"] },
+            { "code": "nature.soilveg.soil", "name": "土壤的形成与剖面", "level": 3, "aliases": ["成土因素", "土壤剖面"] }
+          ]
+        },
+        {
+          "code": "nature.integral",
+          "name": "自然环境的整体性与差异性",
+          "level": 2,
+          "children": [
+            { "code": "nature.integral.service", "name": "自然环境的服务功能", "level": 3, "aliases": ["供给服务", "调节服务", "生态足迹"] },
+            { "code": "nature.integral.whole", "name": "自然环境的整体性", "level": 3 },
+            { "code": "nature.integral.difference", "name": "自然环境的差异性", "level": 3, "aliases": ["地域分异规律", "水平地带性", "垂直地带性"] }
+          ]
+        },
+        {
+          "code": "nature.hazard",
+          "name": "自然灾害",
+          "level": 2,
+          "children": [
+            { "code": "nature.hazard.meteorological", "name": "气象灾害", "level": 3, "aliases": ["洪涝", "干旱", "台风", "寒潮"] },
+            { "code": "nature.hazard.geological", "name": "地质灾害", "level": 3, "aliases": ["地震", "滑坡", "泥石流"] },
+            { "code": "nature.hazard.marine", "name": "海洋灾害", "level": 3, "aliases": ["风暴潮", "海啸"] },
+            { "code": "nature.hazard.prevention", "name": "防灾减灾", "level": 3 }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "human",
+      "name": "人文地理",
+      "level": 1,
+      "aliases": ["必修二"],
+      "children": [
+        {
+          "code": "human.population",
+          "name": "人口",
+          "level": 2,
+          "children": [
+            { "code": "human.population.distribution", "name": "人口分布", "level": 3, "aliases": ["人口密度"] },
+            { "code": "human.population.migration", "name": "人口迁移", "level": 3, "aliases": ["人口流动", "推拉理论"] },
+            { "code": "human.population.capacity", "name": "人口合理容量", "level": 3, "aliases": ["环境人口容量", "资源环境承载力"] }
+          ]
+        },
+        {
+          "code": "human.settlement",
+          "name": "乡村与城镇",
+          "level": 2,
+          "aliases": ["聚落"],
+          "children": [
+            { "code": "human.settlement.structure", "name": "城乡内部空间结构", "level": 3, "aliases": ["城市功能区", "中心地理论"] },
+            { "code": "human.settlement.culture", "name": "地域文化与城乡景观", "level": 3 },
+            { "code": "human.settlement.urbanization", "name": "城镇化", "level": 3, "aliases": ["城市化"] }
+          ]
+        },
+        {
+          "code": "human.industry",
+          "name": "产业区位选择",
+          "level": 2,
+          "aliases": ["区位因素"],
+          "children": [
+            { "code": "human.industry.agriculture", "name": "农业区位选择", "level": 3, "aliases": ["农业地域类型"] },
+            { "code": "human.industry.manufacture", "name": "工业区位选择", "level": 3, "aliases": ["工业地域"] },
+            { "code": "human.industry.service", "name": "服务业区位选择", "level": 3 }
+          ]
+        },
+        {
+          "code": "human.transport",
+          "name": "交通运输",
+          "level": 2,
+          "children": [
+            { "code": "human.transport.layout", "name": "交通运输布局", "level": 3, "aliases": ["交通线区位"] },
+            { "code": "human.transport.impact", "name": "交通运输对区域发展的影响", "level": 3 }
+          ]
+        },
+        {
+          "code": "human.development",
+          "name": "环境与发展",
+          "level": 2,
+          "aliases": ["人地关系"],
+          "children": [
+            { "code": "human.development.problem", "name": "环境问题", "level": 3, "aliases": ["环境污染", "生态破坏"] },
+            { "code": "human.development.sustainable", "name": "可持续发展", "level": 3, "aliases": ["循环经济", "绿色发展"] },
+            { "code": "human.development.strategy", "name": "国家发展战略", "level": 3, "aliases": ["长江经济带", "海洋强国"] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "region",
+      "name": "区域地理",
+      "level": 1,
+      "aliases": ["选择性必修2", "区域发展"],
+      "children": [
+        {
+          "code": "region.cognition",
+          "name": "区域认知",
+          "level": 2,
+          "children": [
+            { "code": "region.cognition.concept", "name": "区域的含义与类型", "level": 3 },
+            { "code": "region.cognition.difference", "name": "区域发展的异同", "level": 3, "aliases": ["区域比较"] }
+          ]
+        },
+        {
+          "code": "region.development",
+          "name": "不同类型区域的发展",
+          "level": 2,
+          "children": [
+            { "code": "region.development.fragile", "name": "生态脆弱区的发展", "level": 3, "aliases": ["黄土高原"] },
+            { "code": "region.development.resource", "name": "资源枯竭型地区的发展", "level": 3, "aliases": ["鲁尔区"] },
+            { "code": "region.development.transformation", "name": "产业结构转型地区的发展", "level": 3, "aliases": ["珠三角"] }
+          ]
+        },
+        {
+          "code": "region.linkage",
+          "name": "区域联系",
+          "level": 2,
+          "children": [
+            { "code": "region.linkage.metropolis", "name": "大都市的辐射功能", "level": 3, "aliases": ["上海"] },
+            { "code": "region.linkage.transfer", "name": "产业转移", "level": 3, "aliases": ["亚太地区"] },
+            { "code": "region.linkage.resource", "name": "资源跨区域调配", "level": 3, "aliases": ["南水北调", "西气东输"] }
+          ]
+        },
+        {
+          "code": "region.coordination",
+          "name": "区域协调发展",
+          "level": 2,
+          "children": [
+            { "code": "region.coordination.connotation", "name": "区域协调发展的内涵", "level": 3 },
+            { "code": "region.coordination.basin", "name": "流域内部的协作发展", "level": 3, "aliases": ["尼罗河流域"] },
+            { "code": "region.coordination.international", "name": "国家之间的合作发展", "level": 3, "aliases": ["一带一路"] }
+          ]
+        },
+        {
+          "code": "region.security",
+          "name": "资源、环境与国家安全",
+          "level": 2,
+          "aliases": ["选择性必修3"],
+          "children": [
+            { "code": "region.security.resource", "name": "自然资源与人类活动", "level": 3 },
+            { "code": "region.security.energy", "name": "能源安全", "level": 3, "aliases": ["石油安全"] },
+            { "code": "region.security.food", "name": "耕地与粮食安全", "level": 3 },
+            { "code": "region.security.marine", "name": "海洋权益与海洋空间资源", "level": 3, "aliases": ["海洋国土"] },
+            { "code": "region.security.ecology", "name": "生态安全与自然保护区", "level": 3 },
+            { "code": "region.security.environment", "name": "环境安全", "level": 3, "aliases": ["碳排放", "污染物跨境转移"] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "tools",
+      "name": "地理工具与地理实践",
+      "level": 1,
+      "children": [
+        {
+          "code": "tools.map",
+          "name": "地图",
+          "level": 2,
+          "children": [
+            { "code": "tools.map.scale", "name": "比例尺与方向", "level": 3, "aliases": ["地图三要素"] },
+            { "code": "tools.map.contour", "name": "等高线地形图", "level": 3, "aliases": ["等高线", "地形剖面图"] },
+            { "code": "tools.map.thematic", "name": "专题地图", "level": 3, "aliases": ["统计地图"] }
+          ]
+        },
+        {
+          "code": "tools.gis",
+          "name": "地理信息技术",
+          "level": 2,
+          "aliases": ["3S技术"],
+          "children": [
+            { "code": "tools.gis.rs", "name": "遥感（RS）", "level": 3 },
+            { "code": "tools.gis.gnss", "name": "全球卫星导航系统（GNSS）", "level": 3, "aliases": ["GPS", "北斗"] },
+            { "code": "tools.gis.gis", "name": "地理信息系统（GIS）", "level": 3, "aliases": ["图层叠加"] },
+            { "code": "tools.gis.digital", "name": "数字地球", "level": 3 }
+          ]
+        },
+        {
+          "code": "tools.practice",
+          "name": "地理实践力",
+          "level": 2,
+          "children": [
+            { "code": "tools.practice.fieldwork", "name": "野外考察", "level": 3 },
+            { "code": "tools.practice.experiment", "name": "模拟实验", "level": 3 },
+            { "code": "tools.practice.survey", "name": "社会调查", "level": 3 }
+          ]
+        }
+      ]
+    }
+  ]
+}

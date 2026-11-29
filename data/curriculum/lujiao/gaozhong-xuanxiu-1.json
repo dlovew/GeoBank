@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "phase": "高中",
+  "version": { "code": "lujiao", "name": "鲁教版", "publisher": "山东教育出版社", "edition": "2019" },
+  "volume": { "code": "lujiao-gz-xx1", "name": "选择性必修1 自然地理基础", "stage": "选择性必修", "order": 3 },
+  "source": {
+    "platform": "国家中小学智慧教育平台",
+    "resource_id": "4883514d-585b-45fa-8d59-60edc1606847",
+    "resource_url": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=4883514d-585b-45fa-8d59-60edc1606847&catalogType=tchMaterial&subCatalog=dzjc",
+    "fetched_at": "2026-11-29",
+    "method": "toc-page-images",
+    "toc_pages": [4, 5],
+    "platform_node_count": 22,
+    "verified": true
+  },
+  "units": [
+    {
+      "code": "lujiao-gz-xx1-u1",
+      "name": "第一单元 地球运动的意义",
+      "order": 1,
+      "knowledge_codes": ["nature.motion"],
+      "sections": [
+        { "code": "lujiao-gz-xx1-u1s1", "name": "第一节 地球自转的意义", "kind": "section", "order": 1, "page": 2, "knowledge_codes": ["nature.motion.rotation"] },
+        { "code": "lujiao-gz-xx1-u1s2", "name": "第二节 地球公转的意义", "kind": "section", "order": 2, "page": 7, "knowledge_codes": ["nature.motion.revolution"] },
+        { "code": "lujiao-gz-xx1-u1a1", "name": "单元活动 认识二十四节气", "kind": "activity", "order": 3, "page": 14, "knowledge_codes": ["nature.motion.revolution"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-xx1-u2",
+      "name": "第二单元 地形变化的原因",
+      "order": 2,
+      "knowledge_codes": ["nature.landform"],
+      "sections": [
+        { "code": "lujiao-gz-xx1-u2s1", "name": "第一节 岩石圈的组成及物质循环", "kind": "section", "order": 1, "page": 22, "knowledge_codes": ["nature.landform.internal"] },
+        { "code": "lujiao-gz-xx1-u2s2", "name": "第二节 地形变化的动力", "kind": "section", "order": 2, "page": 27, "knowledge_codes": ["nature.landform.internal"] },
+        { "code": "lujiao-gz-xx1-u2s3", "name": "第三节 人类活动与地表形态", "kind": "section", "order": 3, "page": 35, "knowledge_codes": ["nature.landform.human"] },
+        { "code": "lujiao-gz-xx1-u2a1", "name": "单元活动 学用地质简图", "kind": "activity", "order": 4, "page": 43, "knowledge_codes": ["tools.map.thematic"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-xx1-u3",
+      "name": "第三单元 大气变化的效应",
+      "order": 3,
+      "knowledge_codes": ["nature.atmos"],
+      "sections": [
+        { "code": "lujiao-gz-xx1-u3s1", "name": "第一节 常见的天气系统", "kind": "section", "order": 1, "page": 50, "knowledge_codes": ["nature.atmos.weather"] },
+        { "code": "lujiao-gz-xx1-u3s2", "name": "第二节 气压带、风带与气候", "kind": "section", "order": 2, "page": 56, "knowledge_codes": ["nature.atmos.global", "nature.atmos.climate"] },
+        { "code": "lujiao-gz-xx1-u3a1", "name": "单元活动 分析判断气候类型", "kind": "activity", "order": 3, "page": 66, "knowledge_codes": ["nature.atmos.climate"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-xx1-u4",
+      "name": "第四单元 水体运动的影响",
+      "order": 4,
+      "knowledge_codes": ["nature.water"],
+      "sections": [
+        { "code": "lujiao-gz-xx1-u4s1", "name": "第一节 陆地水体及其相互关系", "kind": "section", "order": 1, "page": 73, "knowledge_codes": ["nature.water.landwater"] },
+        { "code": "lujiao-gz-xx1-u4s2", "name": "第二节 洋流及其影响", "kind": "section", "order": 2, "page": 79, "knowledge_codes": ["nature.water.current"] },
+        { "code": "lujiao-gz-xx1-u4s3", "name": "第三节 海-气相互作用及其影响", "kind": "section", "order": 3, "page": 84, "knowledge_codes": ["nature.water.airsea"] },
+        { "code": "lujiao-gz-xx1-u4a1", "name": "单元活动 建设海绵城市", "kind": "activity", "order": 4, "page": 93, "knowledge_codes": ["nature.water.cycle"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-xx1-u5",
+      "name": "第五单元 自然环境的特征",
+      "order": 5,
+      "knowledge_codes": ["nature.integral"],
+      "sections": [
+        { "code": "lujiao-gz-xx1-u5s1", "name": "第一节 自然环境的差异性", "kind": "section", "order": 1, "page": 100, "knowledge_codes": ["nature.integral.difference"] },
+        { "code": "lujiao-gz-xx1-u5s2", "name": "第二节 自然环境的整体性", "kind": "section", "order": 2, "page": 108, "knowledge_codes": ["nature.integral.whole"] },
+        { "code": "lujiao-gz-xx1-u5a1", "name": "单元活动 学会分析区域自然环境", "kind": "activity", "order": 3, "page": 113, "knowledge_codes": ["nature.integral.whole", "tools.map.thematic"] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "phase": "高中",
+  "version": { "code": "renjiao", "name": "人教版", "publisher": "人民教育出版社", "edition": "2019" },
+  "volume": { "code": "renjiao-gz-xx3", "name": "选择性必修3 资源、环境与国家安全", "stage": "选择性必修", "order": 5 },
+  "source": {
+    "platform": "国家中小学智慧教育平台",
+    "resource_id": "f07377f5-2ced-4d59-a59d-fe3b37800ead",
+    "resource_url": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=f07377f5-2ced-4d59-a59d-fe3b37800ead&catalogType=tchMaterial&subCatalog=dzjc",
+    "fetched_at": "2026-11-29",
+    "method": "toc-page-images",
+    "toc_pages": [4, 5],
+    "platform_node_count": 22,
+    "verified": true,
+    "note": "平台节点数 22 = 4 章 + 14 节 + 4 问题研究，不含附录"
+  },
+  "units": [
+    {
+      "code": "renjiao-gz-xx3-u1",
+      "name": "第一章 自然环境与人类社会",
+      "order": 1,
+      "knowledge_codes": ["nature.integral", "region.security"],
+      "sections": [
+        { "code": "renjiao-gz-xx3-u1s1", "name": "第一节 自然环境的服务功能", "kind": "section", "order": 1, "page": 2, "knowledge_codes": ["nature.integral.service"] },
+        { "code": "renjiao-gz-xx3-u1s2", "name": "第二节 自然资源及其利用", "kind": "section", "order": 2, "page": 6, "knowledge_codes": ["region.security.resource"] },
+        { "code": "renjiao-gz-xx3-u1s3", "name": "第三节 环境问题及其危害", "kind": "section", "order": 3, "page": 12, "knowledge_codes": ["human.development.problem"] },
+        { "code": "renjiao-gz-xx3-u1p1", "name": "问题研究 我们的生态足迹有多大", "kind": "project", "order": 4, "page": 18, "knowledge_codes": ["human.development.sustainable"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-xx3-u2",
+      "name": "第二章 资源安全与国家安全",
+      "order": 2,
+      "knowledge_codes": ["region.security"],
+      "sections": [
+        { "code": "renjiao-gz-xx3-u2s1", "name": "第一节 资源安全对国家安全的影响", "kind": "section", "order": 1, "page": 22, "knowledge_codes": ["region.security.resource"] },
+        { "code": "renjiao-gz-xx3-u2s2", "name": "第二节 中国的能源安全", "kind": "section", "order": 2, "page": 29, "knowledge_codes": ["region.security.energy"] },
+        { "code": "renjiao-gz-xx3-u2s3", "name": "第三节 中国的耕地资源与粮食安全", "kind": "section", "order": 3, "page": 37, "knowledge_codes": ["region.security.food"] },
+        { "code": "renjiao-gz-xx3-u2s4", "name": "第四节 海洋空间资源开发与国家安全", "kind": "section", "order": 4, "page": 46, "knowledge_codes": ["region.security.marine"] },
+        { "code": "renjiao-gz-xx3-u2p1", "name": "问题研究 如何“藏粮于地”", "kind": "project", "order": 5, "page": 54, "knowledge_codes": ["region.security.food"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-xx3-u3",
+      "name": "第三章 环境安全与国家安全",
+      "order": 3,
+      "knowledge_codes": ["region.security"],
+      "sections": [
+        { "code": "renjiao-gz-xx3-u3s1", "name": "第一节 环境安全对国家安全的影响", "kind": "section", "order": 1, "page": 58, "knowledge_codes": ["region.security.environment"] },
+        { "code": "renjiao-gz-xx3-u3s2", "name": "第二节 环境污染与国家安全", "kind": "section", "order": 2, "page": 63, "knowledge_codes": ["region.security.environment"] },
+        { "code": "renjiao-gz-xx3-u3s3", "name": "第三节 生态保护与国家安全", "kind": "section", "order": 3, "page": 73, "knowledge_codes": ["region.security.ecology"] },
+        { "code": "renjiao-gz-xx3-u3s4", "name": "第四节 全球气候变化与国家安全", "kind": "section", "order": 4, "page": 81, "knowledge_codes": ["region.security.environment"] },
+        { "code": "renjiao-gz-xx3-u3p1", "name": "问题研究 是否应该发展核能", "kind": "project", "order": 5, "page": 90, "knowledge_codes": ["region.security.energy"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-xx3-u4",
+      "name": "第四章 保障国家安全的资源、环境战略与行动",
+      "order": 4,
+      "knowledge_codes": ["region.security", "human.development"],
+      "sections": [
+        { "code": "renjiao-gz-xx3-u4s1", "name": "第一节 走向生态文明", "kind": "section", "order": 1, "page": 94, "knowledge_codes": ["human.development.sustainable"] },
+        { "code": "renjiao-gz-xx3-u4s2", "name": "第二节 国家战略与政策", "kind": "section", "order": 2, "page": 99, "knowledge_codes": ["human.development.strategy"] },
+        { "code": "renjiao-gz-xx3-u4s3", "name": "第三节 国际合作", "kind": "section", "order": 3, "page": 107, "knowledge_codes": ["region.coordination.international"] },
+        { "code": "renjiao-gz-xx3-u4p1", "name": "问题研究 如何做中学生资源、环境安全意识问卷调查", "kind": "project", "order": 4, "page": 113, "knowledge_codes": ["tools.practice.survey"] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "phase": "高中",
+  "version": { "code": "renjiao", "name": "人教版", "publisher": "人民教育出版社", "edition": "2019" },
+  "volume": { "code": "renjiao-gz-bx1", "name": "必修 第一册", "stage": "必修", "order": 1 },
+  "source": {
+    "platform": "国家中小学智慧教育平台",
+    "resource_id": "e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c",
+    "resource_url": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c&catalogType=tchMaterial&subCatalog=dzjc",
+    "fetched_at": "2026-11-29",
+    "method": "toc-page-images",
+    "toc_pages": [4, 5],
+    "platform_node_count": 29,
+    "verified": true,
+    "note": "平台节点数 29 = 6 章 + 17 节 + 6 问题研究，不含附录"
+  },
+  "units": [
+    {
+      "code": "renjiao-gz-bx1-u1",
+      "name": "第一章 宇宙中的地球",
+      "order": 1,
+      "knowledge_codes": ["nature.universe"],
+      "sections": [
+        { "code": "renjiao-gz-bx1-u1s1", "name": "第一节 地球的宇宙环境", "kind": "section", "order": 1, "page": 2, "knowledge_codes": ["nature.universe.environment"] },
+        { "code": "renjiao-gz-bx1-u1s2", "name": "第二节 太阳对地球的影响", "kind": "section", "order": 2, "page": 8, "knowledge_codes": ["nature.universe.sun"] },
+        { "code": "renjiao-gz-bx1-u1s3", "name": "第三节 地球的历史", "kind": "section", "order": 3, "page": 14, "knowledge_codes": ["nature.universe.history"] },
+        { "code": "renjiao-gz-bx1-u1s4", "name": "第四节 地球的圈层结构", "kind": "section", "order": 4, "page": 21, "knowledge_codes": ["nature.universe.layers"] },
+        { "code": "renjiao-gz-bx1-u1p1", "name": "问题研究 火星基地应该是什么样子", "kind": "project", "order": 5, "page": 25, "knowledge_codes": ["nature.universe.environment"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-bx1-u2",
+      "name": "第二章 地球上的大气",
+      "order": 2,
+      "knowledge_codes": ["nature.atmos"],
+      "sections": [
+        { "code": "renjiao-gz-bx1-u2s1", "name": "第一节 大气的组成和垂直分层", "kind": "section", "order": 1, "page": 28, "knowledge_codes": ["nature.atmos.composition"] },
+        { "code": "renjiao-gz-bx1-u2s2", "name": "第二节 大气受热过程和大气运动", "kind": "section", "order": 2, "page": 34, "knowledge_codes": ["nature.atmos.heating", "nature.atmos.circulation"] },
+        { "code": "renjiao-gz-bx1-u2p1", "name": "问题研究 何时“蓝天”常在", "kind": "project", "order": 3, "page": 42, "knowledge_codes": ["nature.atmos.composition"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-bx1-u3",
+      "name": "第三章 地球上的水",
+      "order": 3,
+      "knowledge_codes": ["nature.water"],
+      "sections": [
+        { "code": "renjiao-gz-bx1-u3s1", "name": "第一节 水循环", "kind": "section", "order": 1, "page": 46, "knowledge_codes": ["nature.water.cycle"] },
+        { "code": "renjiao-gz-bx1-u3s2", "name": "第二节 海水的性质", "kind": "section", "order": 2, "page": 50, "knowledge_codes": ["nature.water.ocean"] },
+        { "code": "renjiao-gz-bx1-u3s3", "name": "第三节 海水的运动", "kind": "section", "order": 3, "page": 57, "knowledge_codes": ["nature.water.ocean", "nature.water.current"] },
+        { "code": "renjiao-gz-bx1-u3p1", "name": "问题研究 能否淡化海冰缓解环渤海地区淡水短缺问题", "kind": "project", "order": 4, "page": 63, "knowledge_codes": ["nature.water.ocean"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-bx1-u4",
+      "name": "第四章 地貌",
+      "order": 4,
+      "knowledge_codes": ["nature.landform"],
+      "sections": [
+        { "code": "renjiao-gz-bx1-u4s1", "name": "第一节 常见地貌类型", "kind": "section", "order": 1, "page": 66, "knowledge_codes": ["nature.landform.karst", "nature.landform.fluvial", "nature.landform.aeolian", "nature.landform.coastal"] },
+        { "code": "renjiao-gz-bx1-u4s2", "name": "第二节 地貌的观察", "kind": "section", "order": 2, "page": 76, "knowledge_codes": ["tools.map.contour"] },
+        { "code": "renjiao-gz-bx1-u4p1", "name": "问题研究 如何提升我国西南喀斯特峰丛山地的经济发展水平", "kind": "project", "order": 3, "page": 79, "knowledge_codes": ["nature.landform.karst"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-bx1-u5",
+      "name": "第五章 植被与土壤",
+      "order": 5,
+      "knowledge_codes": ["nature.soilveg"],
+      "sections": [
+        { "code": "renjiao-gz-bx1-u5s1", "name": "第一节 植被", "kind": "section", "order": 1, "page": 82, "knowledge_codes": ["nature.soilveg.vegetation"] },
+        { "code": "renjiao-gz-bx1-u5s2", "name": "第二节 土壤", "kind": "section", "order": 2, "page": 88, "knowledge_codes": ["nature.soilveg.soil"] },
+        { "code": "renjiao-gz-bx1-u5p1", "name": "问题研究 如何让城市不再“看海”", "kind": "project", "order": 3, "page": 96, "knowledge_codes": ["nature.water.cycle"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-bx1-u6",
+      "name": "第六章 自然灾害",
+      "order": 6,
+      "knowledge_codes": ["nature.hazard"],
+      "sections": [
+        { "code": "renjiao-gz-bx1-u6s1", "name": "第一节 气象灾害", "kind": "section", "order": 1, "page": 100, "knowledge_codes": ["nature.hazard.meteorological"] },
+        { "code": "renjiao-gz-bx1-u6s2", "name": "第二节 地质灾害", "kind": "section", "order": 2, "page": 106, "knowledge_codes": ["nature.hazard.geological"] },
+        { "code": "renjiao-gz-bx1-u6s3", "name": "第三节 防灾减灾", "kind": "section", "order": 3, "page": 110, "knowledge_codes": ["nature.hazard.prevention"] },
+        { "code": "renjiao-gz-bx1-u6s4", "name": "第四节 地理信息技术在防灾减灾中的应用", "kind": "section", "order": 4, "page": 114, "knowledge_codes": ["tools.gis.rs", "tools.gis.gis"] },
+        { "code": "renjiao-gz-bx1-u6p1", "name": "问题研究 救灾物资储备库应该建在哪里", "kind": "project", "order": 5, "page": 120, "knowledge_codes": ["nature.hazard.prevention"] }
+      ]
+    }
+  ]
+}

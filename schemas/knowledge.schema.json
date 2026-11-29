@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geobank.local/schemas/knowledge.schema.json",
+  "title": "GeoBank 知识点树",
+  "description": "学科网风格的学科知识点词表：一级（自然地理/人文地理/区域地理/地理工具）、二级（地球上的大气）、三级（大气的受热过程）。节点的 code 全局唯一且稳定，改名前必须先确认引用方（题目、教材目录）已迁移。",
+  "$ref": "#/$defs/KnowledgeTree",
+  "$defs": {
+    "Code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$",
+      "maxLength": 80,
+      "description": "点分小写编码，末段即节点自身，如 nature.atmos.heating"
+    },
+    "SchemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "Node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "name", "level"],
+      "properties": {
+        "code": { "$ref": "#/$defs/Code" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "\\S" },
+        "level": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "aliases": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "description": "别名/旧称/教材用语差异，供检索与题目标签归一化使用"
+        },
+        "description": { "type": "string", "maxLength": 200 },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Node" }
+        }
+      }
+    },
+    "KnowledgeTree": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "subject", "levels", "nodes"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/SchemaVersion" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "standard": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "依据的课程标准，如 普通高中地理课程标准（2017年版2020年修订）"
+        },
+        "updated_at": { "type": "string", "format": "date" },
+        "levels": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "type": "string", "minLength": 1, "maxLength": 20 },
+          "description": "各层级名称，如 [\"领域\",\"专题\",\"考点\"]"
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/Node" }
+        }
+      }
+    }
+  }
+}

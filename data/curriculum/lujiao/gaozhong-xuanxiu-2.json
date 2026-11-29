@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "phase": "高中",
+  "version": { "code": "lujiao", "name": "鲁教版", "publisher": "山东教育出版社", "edition": "2019" },
+  "volume": { "code": "lujiao-gz-xx2", "name": "选择性必修2 区域发展", "stage": "选择性必修", "order": 4 },
+  "source": {
+    "platform": "国家中小学智慧教育平台",
+    "resource_id": "b3a1593d-8033-4ed1-9e54-ccb07b8cfd36",
+    "resource_url": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=b3a1593d-8033-4ed1-9e54-ccb07b8cfd36&catalogType=tchMaterial&subCatalog=dzjc",
+    "fetched_at": "2026-11-29",
+    "method": "toc-page-images",
+    "toc_pages": [4, 5],
+    "platform_node_count": 19,
+    "verified": true
+  },
+  "units": [
+    {
+      "code": "lujiao-gz-xx2-u1",
+      "name": "第一单元 地理环境与区域发展",
+      "order": 1,
+      "knowledge_codes": ["region.cognition"],
+      "sections": [
+        { "code": "lujiao-gz-xx2-u1s1", "name": "第一节 认识区域", "kind": "section", "order": 1, "page": 2, "knowledge_codes": ["region.cognition.concept"] },
+        { "code": "lujiao-gz-xx2-u1s2", "name": "第二节 比较区域发展的异同", "kind": "section", "order": 2, "page": 11, "knowledge_codes": ["region.cognition.difference"] },
+        { "code": "lujiao-gz-xx2-u1a1", "name": "单元活动 分析区域发展差异", "kind": "activity", "order": 3, "page": 18, "knowledge_codes": ["region.cognition.difference"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-xx2-u2",
+      "name": "第二单元 不同类型区域的发展",
+      "order": 2,
+      "knowledge_codes": ["region.development"],
+      "sections": [
+        { "code": "lujiao-gz-xx2-u2s1", "name": "第一节 生态脆弱地区的发展——以黄土高原地区为例", "kind": "section", "order": 1, "page": 23, "knowledge_codes": ["region.development.fragile"] },
+        { "code": "lujiao-gz-xx2-u2s2", "name": "第二节 资源枯竭地区的发展——以德国鲁尔区为例", "kind": "section", "order": 2, "page": 34, "knowledge_codes": ["region.development.resource"] },
+        { "code": "lujiao-gz-xx2-u2s3", "name": "第三节 产业结构转型地区的发展——以珠三角地区为例", "kind": "section", "order": 3, "page": 42, "knowledge_codes": ["region.development.transformation"] },
+        { "code": "lujiao-gz-xx2-u2a1", "name": "单元活动 开展小区域调查", "kind": "activity", "order": 4, "page": 49, "knowledge_codes": ["tools.practice.survey"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-xx2-u3",
+      "name": "第三单元 区域联系与区域发展",
+      "order": 3,
+      "knowledge_codes": ["region.linkage"],
+      "sections": [
+        { "code": "lujiao-gz-xx2-u3s1", "name": "第一节 大都市辐射对区域发展的影响——以上海市为例", "kind": "section", "order": 1, "page": 57, "knowledge_codes": ["region.linkage.metropolis"] },
+        { "code": "lujiao-gz-xx2-u3s2", "name": "第二节 产业转移对区域发展的影响——以亚太地区为例", "kind": "section", "order": 2, "page": 63, "knowledge_codes": ["region.linkage.transfer"] },
+        { "code": "lujiao-gz-xx2-u3s3", "name": "第三节 资源跨区域调配对区域发展的影响——以我国南水北调为例", "kind": "section", "order": 3, "page": 71, "knowledge_codes": ["region.linkage.resource"] },
+        { "code": "lujiao-gz-xx2-u3a1", "name": "单元活动 分析区域联系", "kind": "activity", "order": 4, "page": 79, "knowledge_codes": ["region.linkage.metropolis", "region.linkage.transfer"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-xx2-u4",
+      "name": "第四单元 区域协调发展",
+      "order": 4,
+      "knowledge_codes": ["region.coordination"],
+      "sections": [
+        { "code": "lujiao-gz-xx2-u4s1", "name": "第一节 区域协调发展的内涵与意义", "kind": "section", "order": 1, "page": 86, "knowledge_codes": ["region.coordination.connotation"] },
+        { "code": "lujiao-gz-xx2-u4s2", "name": "第二节 流域内部的协作发展——以尼罗河流域为例", "kind": "section", "order": 2, "page": 90, "knowledge_codes": ["region.coordination.basin"] },
+        { "code": "lujiao-gz-xx2-u4s3", "name": "第三节 国家之间的合作发展——以“一带一路”为例", "kind": "section", "order": 3, "page": 98, "knowledge_codes": ["region.coordination.international"] },
+        { "code": "lujiao-gz-xx2-u4a1", "name": "单元活动 探究区域综合开发与整治", "kind": "activity", "order": 4, "page": 105, "knowledge_codes": ["region.coordination.connotation", "region.development.fragile"] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# 运行数据：SQLite、图像资产、平台抓取缓存，不入库
+# 但教材目录与知识点词表是受版本管理的契约数据，必须提交
+data/*
+!data/curriculum/
+!data/knowledge/
+*.db
+*.db-journal
+*.db-wal
+
+# 本地参考项目（AGPL-3.0，只读不拷贝）
+reference/
+
+# 本地验证用解释器/虚拟环境
+.tools/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 环境与编辑器
+.env
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 内部状态与规划：只在本机保留，不随源码发布
+STATE.md
+docs/ROADMAP.md

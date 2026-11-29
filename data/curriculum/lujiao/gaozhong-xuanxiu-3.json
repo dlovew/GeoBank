@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "phase": "高中",
+  "version": { "code": "lujiao", "name": "鲁教版", "publisher": "山东教育出版社", "edition": "2019" },
+  "volume": { "code": "lujiao-gz-xx3", "name": "选择性必修3 资源、环境与国家安全", "stage": "选择性必修", "order": 5 },
+  "source": {
+    "platform": "国家中小学智慧教育平台",
+    "resource_id": "7a1e6be9-a4b6-4d5f-8039-a226b21b0040",
+    "resource_url": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=7a1e6be9-a4b6-4d5f-8039-a226b21b0040&catalogType=tchMaterial&subCatalog=dzjc",
+    "fetched_at": "2026-11-29",
+    "method": "toc-page-images",
+    "toc_pages": [4],
+    "platform_node_count": 12,
+    "verified": true
+  },
+  "units": [
+    {
+      "code": "lujiao-gz-xx3-u1",
+      "name": "第一单元 自然资源与国家安全",
+      "order": 1,
+      "knowledge_codes": ["region.security"],
+      "sections": [
+        { "code": "lujiao-gz-xx3-u1s1", "name": "第一节 自然资源与人类活动", "kind": "section", "order": 1, "page": 2, "knowledge_codes": ["region.security.resource"] },
+        { "code": "lujiao-gz-xx3-u1s2", "name": "第二节 石油与国家安全", "kind": "section", "order": 2, "page": 11, "knowledge_codes": ["region.security.energy"] },
+        { "code": "lujiao-gz-xx3-u1s3", "name": "第三节 耕地与粮食安全", "kind": "section", "order": 3, "page": 23, "knowledge_codes": ["region.security.food"] },
+        { "code": "lujiao-gz-xx3-u1s4", "name": "第四节 海洋空间资源与国家安全", "kind": "section", "order": 4, "page": 35, "knowledge_codes": ["region.security.marine"] },
+        { "code": "lujiao-gz-xx3-u1a1", "name": "单元活动 践行绿色发展", "kind": "activity", "order": 5, "page": 46, "knowledge_codes": ["human.development.sustainable"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-xx3-u2",
+      "name": "第二单元 生态环境与国家安全",
+      "order": 2,
+      "knowledge_codes": ["region.security.ecology", "region.security.environment"],
+      "sections": [
+        { "code": "lujiao-gz-xx3-u2s1", "name": "第一节 碳排放与环境安全", "kind": "section", "order": 1, "page": 56, "knowledge_codes": ["region.security.environment"] },
+        { "code": "lujiao-gz-xx3-u2s2", "name": "第二节 自然保护区与生态安全", "kind": "section", "order": 2, "page": 66, "knowledge_codes": ["region.security.ecology"] },
+        { "code": "lujiao-gz-xx3-u2s3", "name": "第三节 污染物跨境转移与环境安全", "kind": "section", "order": 3, "page": 77, "knowledge_codes": ["region.security.environment"] },
+        { "code": "lujiao-gz-xx3-u2s4", "name": "第四节 环境保护与国家安全", "kind": "section", "order": 4, "page": 85, "knowledge_codes": ["region.security.environment"] },
+        { "code": "lujiao-gz-xx3-u2a1", "name": "单元活动 参与环境保护", "kind": "activity", "order": 5, "page": 95, "knowledge_codes": ["tools.practice.survey"] }
+      ]
+    }
+  ]
+}

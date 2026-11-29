@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GeoBank · 地理题库与同步练习</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">GeoBank</span>
+      <span class="tagline">地理题库 · 同步练习</span>
+    </div>
+    <div class="status" id="status">正在加载…</div>
+  </header>
+
+  <main class="layout">
+    <section class="panel left">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-mode="curriculum" role="tab">按教材节</button>
+        <button class="tab" data-mode="knowledge" role="tab">按知识点</button>
+      </div>
+
+      <div class="tab-pane" id="pane-curriculum">
+        <label class="field">
+          <span>教材版本</span>
+          <select id="versionSelect"></select>
+        </label>
+        <label class="field">
+          <span>册次</span>
+          <select id="volumeSelect" disabled></select>
+        </label>
+        <div class="hint" id="volumeHint">选择册次后列出单元与节</div>
+        <div class="section-list" id="sectionList"></div>
+      </div>
+
+      <div class="tab-pane hidden" id="pane-knowledge">
+        <label class="field">
+          <span>搜索</span>
+          <input id="knowledgeSearch" type="search" placeholder="如 大气、地貌、等高线" />
+        </label>
+        <div class="tree" id="knowledgeTree"></div>
+        <div class="picked" id="pickedCodes"></div>
+      </div>
+    </section>
+
+    <section class="panel right">
+      <div class="config">
+        <label class="field small">
+          <span>题量</span>
+          <input id="countInput" type="number" min="1" max="50" value="6" />
+        </label>
+        <label class="field small">
+          <span>同一知识点上限</span>
+          <input id="maxPerCodeInput" type="number" min="1" max="10" value="2" />
+        </label>
+        <label class="field small">
+          <span>随机种子</span>
+          <input id="seedInput" type="text" placeholder="留空则固定" />
+        </label>
+        <label class="check">
+          <input id="answersInput" type="checkbox" checked />
+          <span>生成时包含答案解析</span>
+        </label>
+      </div>
+
+      <details class="quota">
+        <summary>难度配额（留空按 2:3:3:1.5:0.5 自动分配）</summary>
+        <div class="quota-grid">
+          <label>1 极易<input id="q1" type="number" min="0" max="50" placeholder="-" /></label>
+          <label>2 较易<input id="q2" type="number" min="0" max="50" placeholder="-" /></label>
+          <label>3 中等<input id="q3" type="number" min="0" max="50" placeholder="-" /></label>
+          <label>4 较难<input id="q4" type="number" min="0" max="50" placeholder="-" /></label>
+          <label>5 极难<input id="q5" type="number" min="0" max="50" placeholder="-" /></label>
+        </div>
+      </details>
+
+      <div class="actions">
+        <button id="generateBtn" class="primary" disabled>生成同步练习</button>
+        <button id="savePracticeBtn" class="ghost" disabled>保存为练习</button>
+        <button id="printBtn" class="ghost" disabled>打印当前预览</button>
+        <span class="availability" id="availability"></span>
+      </div>
+
+      <div id="result" class="result">
+        <div class="placeholder">选择一节或勾选知识点后点击「生成同步练习」。</div>
+      </div>
+    </section>
+  </main>
+
+  <details class="library">
+    <summary>题库维护（导入 skill 输出 / 发布草稿 / 查看题目）</summary>
+    <div class="library-body">
+      <div class="library-col">
+        <h3>导入 JSONL</h3>
+        <p class="hint">粘贴 skill 生成的 JSON Lines（一行一题），或选择文件；导入后为 draft。</p>
+        <input id="importFile" type="file" accept=".jsonl,.json" />
+        <textarea id="importText" rows="8" placeholder='{"content":"…","question_type":"单选",…}'></textarea>
+        <div class="row">
+          <button id="importBtn" class="primary">导入</button>
+          <button id="publishBtn" class="ghost">发布全部草稿</button>
+        </div>
+        <pre id="importResult" class="log"></pre>
+      </div>
+      <div class="library-col">
+        <h3>题目列表</h3>
+        <div class="filters">
+          <input id="fQuery" type="search" placeholder="关键词：题干 / 解析 / 来源说明" />
+          <select id="filterType"><option value="">全部题型</option></select>
+          <select id="filterKnowledge"><option value="">全部知识点</option></select>
+          <select id="filterDifficultyMin"><option value="">难度下限</option></select>
+          <select id="filterDifficultyMax"><option value="">难度上限</option></select>
+          <select id="filterStatus">
+            <option value="">全部状态</option>
+            <option value="draft">草稿 draft</option>
+            <option value="reviewed">待发布 reviewed</option>
+            <option value="published">已发布 published</option>
+            <option value="archived">已归档 archived</option>
+          </select>
+          <select id="filterSource">
+            <option value="">全部来源</option>
+            <option value="手动录入">手动录入</option>
+            <option value="skill导入">skill导入</option>
+            <option value="批量导入">批量导入</option>
+          </select>
+          <button id="searchBtn" class="primary">筛选</button>
+          <button id="resetBtn" class="ghost">重置</button>
+        </div>
+        <div class="row">
+          <button id="newQuestionBtn" class="primary">新建题目</button>
+          <button id="bulkApproveBtn" class="ghost">批量审核通过</button>
+          <button id="bulkPublishBtn" class="ghost">批量发布</button>
+          <span class="hint" id="listSummary"></span>
+        </div>
+        <div id="questionList" class="question-list"></div>
+      </div>
+    </div>
+    <div class="history">
+      <h3>练习记录</h3>
+      <div class="hint">保存后的练习保留当时的题目快照，日后改题或删题都不影响已生成的练习。</div>
+      <div id="practiceList" class="question-list"></div>
+    </div>
+  </details>
+
+  <dialog id="detail" class="editor">
+    <div class="editor-body">
+      <header class="editor-head">
+        <h2 id="detailTitle">题目详情</h2>
+        <button type="button" class="ghost" id="detailClose">关闭</button>
+      </header>
+      <div id="detailBody"></div>
+      <div class="row" id="detailActions"></div>
+      <h3 class="log-title">审核记录</h3>
+      <ol id="detailLog" class="log-list"></ol>
+    </div>
+  </dialog>
+
+  <details class="library" id="importPanel">
+    <summary>自动导入（图片 / PDF / Word · 或 zip 打包）</summary>
+    <div class="library-body">
+      <div class="library-col">
+        <h3>多模态解析</h3>
+        <p class="hint">上传题目截图、试卷 PDF 或 Word，交给配置好的多模态接口拆题；结果一律进 draft 待审核。</p>
+        <label class="field small"><span>解析服务</span><select id="ocrProvider"></select></label>
+        <label class="field"><span>材料文件（图片 / PDF / DOCX / MD / TXT）</span><input id="ocrFile" type="file" accept="image/*,.pdf,.docx,.md,.txt" /></label>
+        <div class="row">
+          <button id="ocrBtn" class="primary">解析并入库</button>
+          <span class="hint" id="ocrHint"></span>
+        </div>
+        <pre id="ocrResult" class="log"></pre>
+      </div>
+      <div class="library-col">
+        <h3>zip 打包导入</h3>
+        <p class="hint">zip 内含 <code>questions.jsonl</code> 与 <code>images/</code>；图片按相对路径落盘并回填 asset_id。</p>
+        <label class="field"><span>压缩包</span><input id="zipFile" type="file" accept=".zip" /></label>
+        <div class="row">
+          <button id="zipBtn" class="primary">导入 zip</button>
+          <span class="hint" id="zipHint"></span>
+        </div>
+        <pre id="zipResult" class="log"></pre>
+        <h3 class="log-title">最近导入</h3>
+        <div id="importList" class="question-list"></div>
+      </div>
+    </div>
+  </details>
+
+  <details class="library" id="analyticsPanel">
+    <summary>学情分析（导入批阅结果 · 按薄弱点出题）</summary>
+    <div class="library-body">
+      <div class="library-col">
+        <h3>导入批阅结果</h3>
+        <p class="hint">CSV 表头：<code>学号,题号,对错</code>（也接受 student / question / correct / 得分）；题号对应所选练习里的题目顺序。</p>
+        <label class="field small"><span>对应练习</span><select id="asPractice"></select></label>
+        <div class="grid2">
+          <label class="field small"><span>标题</span><input id="asTitle" type="text" placeholder="第一次周测" /></label>
+          <label class="field small"><span>班级</span><input id="asClass" type="text" placeholder="高一(3)班" /></label>
+        </div>
+        <label class="field"><span>结果文件（CSV / JSON）</span><input id="asFile" type="file" accept=".csv,.json" /></label>
+        <div class="row">
+          <button id="asUploadBtn" class="primary">导入并分析</button>
+          <span class="hint" id="asHint"></span>
+        </div>
+        <pre id="asResult" class="log"></pre>
+      </div>
+      <div class="library-col">
+        <h3>诊断结果</h3>
+        <div id="asSummary" class="hint">还没有数据</div>
+        <div id="asKnowledge" class="question-list"></div>
+        <div class="row">
+          <label class="field small"><span>强化题量</span><input id="asCount" type="number" min="1" max="20" value="6" /></label>
+          <button id="asGenerateBtn" class="primary" disabled>按薄弱点出题</button>
+          <button id="asAiBtn" class="ghost" disabled>AI 诊断</button>
+        </div>
+        <pre id="asAi" class="log"></pre>
+        <h3 class="log-title">历史学情</h3>
+        <div id="asList" class="question-list"></div>
+      </div>
+    </div>
+  </details>
+
+  <details class="library" id="coursewarePanel">
+    <summary>课件与导学案（按教材节挂载）</summary>
+    <div class="library-body">
+      <div class="library-col">
+        <h3>上传</h3>
+        <div class="grid2">
+          <label class="field small"><span>标题</span><input id="cwTitle" type="text" placeholder="如 大气受热过程 课件" /></label>
+          <label class="field small"><span>类型</span><select id="cwKind"></select></label>
+          <label class="field small"><span>标签</span><input id="cwTags" type="text" placeholder="期中复习 / 公开课" /></label>
+        </div>
+        <div class="grid2">
+          <label class="field small"><span>教材版本</span><select id="cwVersion"></select></label>
+          <label class="field small"><span>册次</span><select id="cwVolume"></select></label>
+          <label class="field small"><span>节</span><select id="cwSection"></select></label>
+        </div>
+        <label class="field"><span>备注</span><textarea id="cwNote" rows="2" placeholder="适用场景、使用说明（可选）"></textarea></label>
+        <label class="field"><span>文件（可多选：PPT / PDF / DOCX / ZIP / MD）</span><input id="cwFiles" type="file" multiple /></label>
+        <div class="row">
+          <button id="cwUploadBtn" class="primary">上传课件</button>
+          <span class="hint" id="cwHint"></span>
+        </div>
+        <pre id="cwResult" class="log"></pre>
+      </div>
+      <div class="library-col">
+        <h3>已上传</h3>
+        <div class="filters">
+          <select id="cwFilterKind"><option value="">全部类型</option></select>
+          <input id="cwQuery" type="search" placeholder="关键词：标题 / 标签 / 备注" />
+          <label class="check"><input id="cwOnlySection" type="checkbox" /><span>只看当前选中的节</span></label>
+          <button id="cwRefreshBtn" class="ghost">刷新</button>
+        </div>
+        <div id="cwList" class="question-list"></div>
+      </div>
+    </div>
+  </details>
+
+  <dialog id="editor" class="editor">
+    <div class="editor-body">
+      <header class="editor-head">
+        <h2 id="editorTitle">新建题目</h2>
+        <button type="button" class="ghost" id="editorClose">关闭</button>
+      </header>
+
+      <div class="grid2">
+        <label class="field small"><span>题型</span><select id="fType"></select></label>
+        <label class="field small"><span>难度</span><select id="fDifficulty"></select></label>
+        <label class="field small"><span>来源</span><select id="fSource"></select></label>
+        <label class="field small"><span>来源说明</span><input id="fSourceRef" type="text" placeholder="试卷名 / 页码 / 题号" /></label>
+      </div>
+
+      <label class="field"><span>题干（Markdown + 行内 LaTeX）</span><textarea id="fContent" rows="6"></textarea></label>
+
+      <fieldset class="options-box" id="optionsBox">
+        <legend>选项</legend>
+        <div id="optionRows"></div>
+        <button type="button" class="ghost" id="addOption">添加选项</button>
+      </fieldset>
+
+      <label class="field"><span>答案</span><input id="fAnswer" type="text" placeholder="选择题填字母，其余填答案文本" /></label>
+      <label class="field"><span>解析</span><textarea id="fAnalysis" rows="3"></textarea></label>
+
+      <div class="field">
+        <span>知识点（点击勾选，可多选）</span>
+        <div id="fKnowledgeList" class="knowledge-picker"></div>
+      </div>
+
+      <div class="field">
+        <span>配图</span>
+        <input type="file" id="fImages" accept="image/png,image/jpeg,image/gif,image/webp" multiple />
+        <div id="imageList" class="image-list"></div>
+      </div>
+
+      <footer class="editor-foot">
+        <span id="editorError" class="error"></span>
+        <button type="button" class="primary" id="saveQuestion">保存</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

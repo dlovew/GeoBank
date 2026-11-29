@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "phase": "高中",
+  "version": { "code": "renjiao", "name": "人教版", "publisher": "人民教育出版社", "edition": "2019" },
+  "volume": { "code": "renjiao-gz-xx1", "name": "选择性必修1 自然地理基础", "stage": "选择性必修", "order": 3 },
+  "source": {
+    "platform": "国家中小学智慧教育平台",
+    "resource_id": "373d48bd-c1b4-4edd-b148-628713692ba3",
+    "resource_url": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=373d48bd-c1b4-4edd-b148-628713692ba3&catalogType=tchMaterial&subCatalog=dzjc",
+    "fetched_at": "2026-11-29",
+    "method": "toc-page-images",
+    "toc_pages": [4, 5],
+    "platform_node_count": 23,
+    "verified": true,
+    "note": "平台节点数 23 = 5 章 + 13 节 + 5 问题研究，不含附录"
+  },
+  "units": [
+    {
+      "code": "renjiao-gz-xx1-u1",
+      "name": "第一章 地球的运动",
+      "order": 1,
+      "knowledge_codes": ["nature.motion"],
+      "sections": [
+        { "code": "renjiao-gz-xx1-u1s1", "name": "第一节 地球的自转和公转", "kind": "section", "order": 1, "page": 2, "knowledge_codes": ["nature.motion.rotation", "nature.motion.revolution"] },
+        { "code": "renjiao-gz-xx1-u1s2", "name": "第二节 地球运动的地理意义", "kind": "section", "order": 2, "page": 7, "knowledge_codes": ["nature.motion.rotation", "nature.motion.revolution"] },
+        { "code": "renjiao-gz-xx1-u1p1", "name": "问题研究 人类是否需要人造月亮", "kind": "project", "order": 3, "page": 15, "knowledge_codes": ["nature.motion.rotation"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-xx1-u2",
+      "name": "第二章 地表形态的塑造",
+      "order": 2,
+      "knowledge_codes": ["nature.landform"],
+      "sections": [
+        { "code": "renjiao-gz-xx1-u2s1", "name": "第一节 塑造地表形态的力量", "kind": "section", "order": 1, "page": 18, "knowledge_codes": ["nature.landform.internal"] },
+        { "code": "renjiao-gz-xx1-u2s2", "name": "第二节 构造地貌的形成", "kind": "section", "order": 2, "page": 26, "knowledge_codes": ["nature.landform.internal"] },
+        { "code": "renjiao-gz-xx1-u2s3", "name": "第三节 河流地貌的发育", "kind": "section", "order": 3, "page": 33, "knowledge_codes": ["nature.landform.fluvial"] },
+        { "code": "renjiao-gz-xx1-u2p1", "name": "问题研究 崇明岛的未来是什么样子", "kind": "project", "order": 4, "page": 39, "knowledge_codes": ["nature.landform.fluvial"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-xx1-u3",
+      "name": "第三章 大气的运动",
+      "order": 3,
+      "knowledge_codes": ["nature.atmos"],
+      "sections": [
+        { "code": "renjiao-gz-xx1-u3s1", "name": "第一节 常见天气系统", "kind": "section", "order": 1, "page": 42, "knowledge_codes": ["nature.atmos.weather"] },
+        { "code": "renjiao-gz-xx1-u3s2", "name": "第二节 气压带和风带", "kind": "section", "order": 2, "page": 48, "knowledge_codes": ["nature.atmos.global"] },
+        { "code": "renjiao-gz-xx1-u3s3", "name": "第三节 气压带和风带对气候的影响", "kind": "section", "order": 3, "page": 54, "knowledge_codes": ["nature.atmos.global", "nature.atmos.climate"] },
+        { "code": "renjiao-gz-xx1-u3p1", "name": "问题研究 阿联酋“造山引雨”是否可行", "kind": "project", "order": 4, "page": 61, "knowledge_codes": ["nature.atmos.circulation", "nature.atmos.climate"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-xx1-u4",
+      "name": "第四章 水的运动",
+      "order": 4,
+      "knowledge_codes": ["nature.water"],
+      "sections": [
+        { "code": "renjiao-gz-xx1-u4s1", "name": "第一节 陆地水体及其相互关系", "kind": "section", "order": 1, "page": 64, "knowledge_codes": ["nature.water.landwater"] },
+        { "code": "renjiao-gz-xx1-u4s2", "name": "第二节 洋流", "kind": "section", "order": 2, "page": 68, "knowledge_codes": ["nature.water.current"] },
+        { "code": "renjiao-gz-xx1-u4s3", "name": "第三节 海—气相互作用", "kind": "section", "order": 3, "page": 72, "knowledge_codes": ["nature.water.airsea"] },
+        { "code": "renjiao-gz-xx1-u4p1", "name": "问题研究 能否利用南极冰山解决沙特阿拉伯的缺水问题", "kind": "project", "order": 4, "page": 77, "knowledge_codes": ["nature.water.current"] }
+      ]
+    },
+    {
+      "code": "renjiao-gz-xx1-u5",
+      "name": "第五章 自然环境的整体性与差异性",
+      "order": 5,
+      "knowledge_codes": ["nature.integral"],
+      "sections": [
+        { "code": "renjiao-gz-xx1-u5s1", "name": "第一节 自然环境的整体性", "kind": "section", "order": 1, "page": 80, "knowledge_codes": ["nature.integral.whole"] },
+        { "code": "renjiao-gz-xx1-u5s2", "name": "第二节 自然环境的地域差异性", "kind": "section", "order": 2, "page": 86, "knowledge_codes": ["nature.integral.difference"] },
+        { "code": "renjiao-gz-xx1-u5p1", "name": "问题研究 如何看待我国西北地区城市引进欧洲冷季型草坪", "kind": "project", "order": 3, "page": 92, "knowledge_codes": ["nature.integral.difference"] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geobank.local/schemas/curriculum.schema.json",
+  "title": "GeoBank 教材目录",
+  "description": "一册教材一份文件的目录树：教材版本 → 册次 → 单元 → 节/单元活动。课件、导学案、题目都通过 code 引用这里的节点（如 lujiao-gz-bx1-u1s1 = 鲁教版高中必修第一册第一单元第一节），因此 code 一旦发布不得更改；节点改名只改 name。",
+  "$ref": "#/$defs/Curriculum",
+  "$defs": {
+    "Code": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 60,
+      "description": "小写字母/数字/连字符，如 lujiao-gz-bx1-u1s1"
+    },
+    "SchemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "KnowledgeCodes": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$",
+        "maxLength": 80
+      },
+      "description": "该节点对应的知识点 code（取自 knowledge 词表叶子节点），用于按知识点组题、课件归类"
+    },
+    "Section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "name", "kind", "order"],
+      "properties": {
+        "code": { "$ref": "#/$defs/Code" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+        "kind": {
+          "type": "string",
+          "enum": ["section", "activity", "project"],
+          "description": "section=节；activity=单元活动；project=项目式学习/问题研究"
+        },
+        "order": { "type": "integer", "minimum": 1, "maximum": 99 },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "description": "教材页码（目录页标注的页码，非 PDF 页序号）"
+        },
+        "knowledge_codes": { "$ref": "#/$defs/KnowledgeCodes" }
+      }
+    },
+    "Unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "name", "order", "sections"],
+      "properties": {
+        "code": { "$ref": "#/$defs/Code" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+        "order": { "type": "integer", "minimum": 1, "maximum": 99 },
+        "knowledge_codes": { "$ref": "#/$defs/KnowledgeCodes" },
+        "sections": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/Section" }
+        }
+      }
+    },
+    "Source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "fetched_at", "verified"],
+      "properties": {
+        "platform": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "目录来源平台，如 国家中小学智慧教育平台"
+        },
+        "resource_id": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "平台教材资源 ID，便于回溯与重抓"
+        },
+        "resource_url": { "type": "string", "maxLength": 400 },
+        "fetched_at": { "type": "string", "format": "date" },
+        "method": {
+          "type": "string",
+          "enum": ["toc-page-images", "pdf-text", "manual", "platform-api"],
+          "description": "目录获取方式：平台目录页图片转录 / PDF 文字层 / 手工录入 / 平台结构化接口"
+        },
+        "toc_pages": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 },
+          "description": "目录所在 PDF 页序号，便于复核"
+        },
+        "platform_node_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "平台 ebook_mapping 的章节节点数；应等于 units + sections 总数，用于校验转录是否漏项"
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "是否已人工比对过平台目录页；false 表示待复核"
+        },
+        "note": { "type": "string", "maxLength": 300 }
+      }
+    },
+    "Curriculum": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "subject", "phase", "version", "volume", "source", "units"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/SchemaVersion" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "phase": {
+          "type": "string",
+          "enum": ["小学", "初中", "高中"],
+          "description": "学段"
+        },
+        "version": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "name"],
+          "properties": {
+            "code": { "$ref": "#/$defs/Code" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+            "publisher": { "type": "string", "maxLength": 60 },
+            "edition": {
+              "type": "string",
+              "maxLength": 20,
+              "description": "依据的课标/修订年份，如 2019"
+            }
+          }
+        },
+        "volume": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "name", "order"],
+          "properties": {
+            "code": { "$ref": "#/$defs/Code" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+            "stage": {
+              "type": "string",
+              "enum": ["必修", "选择性必修", "选修", "上册", "下册", "全一册"],
+              "description": "册次类别"
+            },
+            "order": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "description": "同版本内的册次顺序"
+            }
+          }
+        },
+        "source": { "$ref": "#/$defs/Source" },
+        "units": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": { "$ref": "#/$defs/Unit" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+services:
+  geobank:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # 国内网络建议在 .env 里设 APT_MIRROR / PIP_INDEX_URL，构建会快很多
+        APT_MIRROR: ${APT_MIRROR:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        INSTALL_FONTS: ${INSTALL_FONTS:-1}
+    # 想固定版本就改这里，或用 GEOBANK_IMAGE=geobank:0.8.0 docker compose up -d
+    image: ${GEOBANK_IMAGE:-geobank:latest}
+    container_name: geobank
+    restart: unless-stopped
+    ports:
+      # 只监听宿主机端口即可；外网访问请用 VPN 或反向代理，不要把 8000 直接映射到公网
+      - "${GEOBANK_PORT:-8000}:8000"
+    environment:
+      GEOBANK_DATA_DIR: /data
+      TZ: ${TZ:-Asia/Shanghai}
+      GEOBANK_LOG_LEVEL: ${GEOBANK_LOG_LEVEL:-INFO}
+      # 自动导入（M5）：OpenAI 兼容的多模态接口；不填则只能手动/JSONL 导入
+      GEOBANK_OCR_PROVIDER: ${GEOBANK_OCR_PROVIDER:-auto}
+      GEOBANK_OCR_BASE_URL: ${GEOBANK_OCR_BASE_URL:-}
+      GEOBANK_OCR_API_KEY: ${GEOBANK_OCR_API_KEY:-}
+      GEOBANK_OCR_MODEL: ${GEOBANK_OCR_MODEL:-}
+      GEOBANK_OCR_TIMEOUT: ${GEOBANK_OCR_TIMEOUT:-120}
+    volumes:
+      # SQLite、题目图片、课件、备份都在这一个目录里，备份只需拷走 ./data
+      - ./data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

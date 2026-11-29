@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "subject": "地理",
+  "phase": "高中",
+  "version": { "code": "lujiao", "name": "鲁教版", "publisher": "山东教育出版社", "edition": "2019" },
+  "volume": { "code": "lujiao-gz-bx2", "name": "必修 第二册", "stage": "必修", "order": 2 },
+  "source": {
+    "platform": "国家中小学智慧教育平台",
+    "resource_id": "d5e54b3b-af1e-48d0-ad6e-a274c9cc3117",
+    "resource_url": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=d5e54b3b-af1e-48d0-ad6e-a274c9cc3117&catalogType=tchMaterial&subCatalog=dzjc",
+    "fetched_at": "2026-11-29",
+    "method": "toc-page-images",
+    "toc_pages": [4, 5],
+    "platform_node_count": 21,
+    "verified": true
+  },
+  "units": [
+    {
+      "code": "lujiao-gz-bx2-u1",
+      "name": "第一单元 人口与环境",
+      "order": 1,
+      "knowledge_codes": ["human.population"],
+      "sections": [
+        { "code": "lujiao-gz-bx2-u1s1", "name": "第一节 人口分布", "kind": "section", "order": 1, "page": 2, "knowledge_codes": ["human.population.distribution"] },
+        { "code": "lujiao-gz-bx2-u1s2", "name": "第二节 人口迁移", "kind": "section", "order": 2, "page": 10, "knowledge_codes": ["human.population.migration"] },
+        { "code": "lujiao-gz-bx2-u1s3", "name": "第三节 人口合理容量", "kind": "section", "order": 3, "page": 16, "knowledge_codes": ["human.population.capacity"] },
+        { "code": "lujiao-gz-bx2-u1a1", "name": "单元活动 学用专题地图", "kind": "activity", "order": 4, "page": 22, "knowledge_codes": ["tools.map.thematic"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-bx2-u2",
+      "name": "第二单元 乡村与城镇",
+      "order": 2,
+      "knowledge_codes": ["human.settlement"],
+      "sections": [
+        { "code": "lujiao-gz-bx2-u2s1", "name": "第一节 城乡内部空间结构", "kind": "section", "order": 1, "page": 27, "knowledge_codes": ["human.settlement.structure"] },
+        { "code": "lujiao-gz-bx2-u2s2", "name": "第二节 地域文化与城乡景观", "kind": "section", "order": 2, "page": 37, "knowledge_codes": ["human.settlement.culture"] },
+        { "code": "lujiao-gz-bx2-u2s3", "name": "第三节 城镇化", "kind": "section", "order": 3, "page": 44, "knowledge_codes": ["human.settlement.urbanization"] },
+        { "code": "lujiao-gz-bx2-u2a1", "name": "单元活动 人文地理户外考察", "kind": "activity", "order": 4, "page": 53, "knowledge_codes": ["tools.practice.fieldwork"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-bx2-u3",
+      "name": "第三单元 产业区位选择",
+      "order": 3,
+      "knowledge_codes": ["human.industry"],
+      "sections": [
+        { "code": "lujiao-gz-bx2-u3s1", "name": "第一节 农业的区位选择", "kind": "section", "order": 1, "page": 56, "knowledge_codes": ["human.industry.agriculture"] },
+        { "code": "lujiao-gz-bx2-u3s2", "name": "第二节 工业的区位选择", "kind": "section", "order": 2, "page": 65, "knowledge_codes": ["human.industry.manufacture"] },
+        { "code": "lujiao-gz-bx2-u3s3", "name": "第三节 服务业的区位选择", "kind": "section", "order": 3, "page": 72, "knowledge_codes": ["human.industry.service"] },
+        { "code": "lujiao-gz-bx2-u3a1", "name": "单元活动 学用图层叠加分析法", "kind": "activity", "order": 4, "page": 80, "knowledge_codes": ["tools.gis.gis"] }
+      ]
+    },
+    {
+      "code": "lujiao-gz-bx2-u4",
+      "name": "第四单元 环境与发展",
+      "order": 4,
+      "knowledge_codes": ["human.development"],
+      "sections": [
+        { "code": "lujiao-gz-bx2-u4s1", "name": "第一节 交通运输与区域发展", "kind": "section", "order": 1, "page": 85, "knowledge_codes": ["human.transport.layout", "human.transport.impact"] },
+        { "code": "lujiao-gz-bx2-u4s2", "name": "第二节 长江经济带发展战略", "kind": "section", "order": 2, "page": 96, "knowledge_codes": ["human.development.strategy"] },
+        { "code": "lujiao-gz-bx2-u4s3", "name": "第三节 海洋权益与海洋发展战略", "kind": "section", "order": 3, "page": 105, "knowledge_codes": ["region.security.marine"] },
+        { "code": "lujiao-gz-bx2-u4s4", "name": "第四节 走可持续发展之路", "kind": "section", "order": 4, "page": 114, "knowledge_codes": ["human.development.sustainable"] },
+        { "code": "lujiao-gz-bx2-u4a1", "name": "单元活动 人文地理社会调查", "kind": "activity", "order": 5, "page": 123, "knowledge_codes": ["tools.practice.survey"] }
+      ]
+    }
+  ]
+}

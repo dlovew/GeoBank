@@ -14,12 +14,15 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = "geobank-access-token";
+const accessToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: options.body ? { "Content-Type": "application/json" } : undefined,
-    ...options,
-  });
+  const headers = new Headers(options.headers || {});
+  if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const token = accessToken();
+  if (token) headers.set("X-GeoBank-Token", token);
+  const response = await fetch(path, { ...options, headers, cache: "no-store" });
   if (!response.ok) {
     let detail = response.statusText;
     try {
@@ -33,10 +36,123 @@ async function api(path, options = {}) {
   return response.json();
 }
 
+/* ---------------- 轻提示与主题 ---------------- */
+let toastTimer = null;
+function toast(message, type = "success") {
+  const box = $("toast");
+  if (!box) return;
+  box.textContent = message;
+  box.dataset.type = type;
+  box.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.remove("show"), 3500);
+}
+
+function initTheme() {
+  const button = $("themeToggle");
+  if (!button) return;
+  button.onclick = () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("geobank-theme", next); } catch (_) { /* 忽略 */ }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "dark" ? "#000000" : "#f5f5f7");
+  };
+}
+
+/* ---------------- 访问口令门 ---------------- */
+async function unlock(token) {
+  const response = await fetch("/api/info", { headers: { "X-GeoBank-Token": token }, cache: "no-store" });
+  if (!response.ok) throw new Error(response.status === 401 ? "口令不正确" : `服务返回 ${response.status}`);
+  try { sessionStorage.setItem(TOKEN_KEY, token); } catch (_) { /* 忽略 */ }
+  $("gate").classList.add("hidden");
+}
+
+function initGate() {
+  if (!window.GEOBANK_AUTH_REQUIRED) return false;
+  $("gate").classList.remove("hidden");
+  $("appRoot").classList.add("behind-gate");
+  const submit = async () => {
+    const token = $("gateToken").value.trim();
+    if (!token) { $("gateError").textContent = "请输入访问口令"; return; }
+    $("gateSubmit").disabled = true;
+    $("gateError").textContent = "";
+    try {
+      await unlock(token);
+      startApp();
+    } catch (error) {
+      $("gateError").textContent = error.message;
+      $("gateToken").focus();
+    } finally {
+      $("gateSubmit").disabled = false;
+    }
+  };
+  $("gateSubmit").onclick = submit;
+  $("gateToken").onkeydown = (event) => { if (event.key === "Enter") submit(); };
+  $("gateToken").focus();
+  return true;
+}
+
+/* ---------------- 侧栏工作区 ---------------- */
+const WORKSPACE_LABELS = {
+  dashboard: "工作台",
+  practice: "同步练习",
+  library: "题库维护",
+  import: "自动导入",
+  analytics: "学情分析",
+  courseware: "课件导学案",
+};
+
+function activateWorkspace(name) {
+  if (!WORKSPACE_LABELS[name]) name = "dashboard";
+  document.querySelectorAll("[data-workspace-panel]").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.dataset.workspacePanel !== name);
+  });
+  document.querySelectorAll(".nav-item").forEach((button) => {
+    const active = button.dataset.workspace === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  if ($("crumb")) $("crumb").textContent = WORKSPACE_LABELS[name];
+  const cwGroup = $("sideCwGroup");
+  if (cwGroup) cwGroup.classList.toggle("hidden", name !== "courseware");
+  document.documentElement.dataset.activeWorkspace = name;
+  try { localStorage.setItem("geobank-workspace", name); } catch (_) { /* 忽略 */ }
+}
+
+function initWorkspaceNav() {
+  document.querySelectorAll(".nav-item").forEach((button) => {
+    button.onclick = () => {
+      // 已在课件工作区时，再点入口可收起/展开侧栏里的教材目录
+      if (button.dataset.workspace === "courseware" && button.classList.contains("active")) {
+        const group = $("sideCwGroup");
+        if (group) { group.classList.toggle("hidden"); return; }
+      }
+      activateWorkspace(button.dataset.workspace);
+    };
+  });
+  document.querySelectorAll("[data-go]").forEach((button) => {
+    button.onclick = () => activateWorkspace(button.dataset.go);
+  });
+  activateWorkspace(document.documentElement.dataset.activeWorkspace || "dashboard");
+}
+
 /* ---------------- 顶部状态 ---------------- */
+function renderDashboard(info) {
+  const db = info.database;
+  $("statQuestions").textContent = db.questions ?? 0;
+  $("statPublished").textContent = db.by_status?.published ?? 0;
+  $("statDraft").textContent = db.by_status?.draft ?? 0;
+  $("statAssets").textContent = db.assets ?? 0;
+  $("statAssetsSub").textContent = `练习 ${db.practices ?? 0} / 课件 ${db.coursewares ?? 0}`;
+  if ($("sideVersion")) {
+    $("sideVersion").textContent = `${info.catalog.volumes} 册 / ${info.catalog.sections} 节`;
+  }
+}
+
 async function loadInfo() {
   try {
     const info = await api("/api/info");
+    renderDashboard(info);
     const { questions, by_status, assets } = info.database;
     const published = by_status.published || 0;
     const draft = by_status.draft || 0;
@@ -675,12 +791,12 @@ async function loadContractEnums() {
     const types = (defs.QuestionType && defs.QuestionType.enum) || [];
     const difficulty = defs.Difficulty || {};
     state.catalog = {
-      questionTypes: types.length ? types : ["单选", "多选", "填空", "简答", "材料分析", "读图题"],
+      questionTypes: types.length ? types : ["单项选择", "综合题"],
       min: difficulty.minimum || 1,
       max: difficulty.maximum || 5,
     };
   } catch (_) {
-    state.catalog = { questionTypes: ["单选", "多选", "填空", "简答", "材料分析", "读图题"], min: 1, max: 5 };
+    state.catalog = { questionTypes: ["单项选择", "综合题"], min: 1, max: 5 };
   }
   const typeSelect = $("fType");
   typeSelect.innerHTML = "";
@@ -776,7 +892,7 @@ function openEditor(record) {
   $("fAnswer").value = record ? record.answer : "";
   $("fAnalysis").value = record ? record.analysis || "" : "";
   $("fSourceRef").value = record ? record.source_ref || "" : "";
-  $("fType").value = record ? record.question_type : "单选";
+  $("fType").value = record ? record.question_type : "单项选择";
   $("fDifficulty").value = String(record ? record.difficulty : 3);
   $("fSource").value = record ? record.source : "手动录入";
   renderOptionRows(record ? record.options : null);
@@ -998,6 +1114,7 @@ async function openAssessment(id) {
   try {
     const data = await api(`/api/assessments/${id}/analysis`);
     renderAnalytics(data);
+    activateWorkspace("analytics");
     document.querySelector("#analyticsPanel").open = true;
   } catch (error) {
     $("asSummary").textContent = `读取失败：${error.message}`;
@@ -1076,67 +1193,46 @@ async function loadAssessments() {
   }
 }
 
-/* ---------------- 自动导入（OCR / zip） ---------------- */
-async function loadOcrProviders() {
-  const select = $("ocrProvider");
-  select.innerHTML = "";
+/* ---------------- 自动导入（多模态 AI / zip） ---------------- */
+async function loadAiStatus() {
   try {
-    const data = await api("/api/ocr/providers");
-    const available = data.providers.filter((item) => item.available);
-    if (!available.length) {
-      const option = document.createElement("option");
-      option.value = "";
-      option.textContent = "未配置解析服务";
-      select.appendChild(option);
-      $("ocrHint").textContent = data.providers[0]?.hint || "";
-      $("ocrBtn").disabled = true;
-      return;
-    }
-    available.forEach((item) => {
-      const option = document.createElement("option");
-      option.value = item.name;
-      option.textContent = item.name === "openai" ? `${item.label}${item.model ? "（" + item.model + "）" : ""}` : item.label;
-      select.appendChild(option);
-    });
-    const preferred = data.resolved || available[0].name;
-    select.value = preferred;
-    $("ocrBtn").disabled = false;
-    $("ocrHint").textContent = "";
+    const data = await api("/api/multimodal/status");
+    $("aiImportBtn").disabled = !data.configured;
+    $("aiHint").textContent = data.configured
+      ? `已配置：${data.model || "多模态模型"}`
+      : (data.hint || "尚未配置多模态接口");
   } catch (error) {
-    $("ocrHint").textContent = `解析服务读取失败：${error.message}`;
-    $("ocrBtn").disabled = true;
+    $("aiHint").textContent = `接口状态读取失败：${error.message}`;
+    $("aiImportBtn").disabled = true;
   }
 }
 
-async function ocrImport() {
-  const files = [...($("ocrFile").files || [])];
-  if (!files.length) { $("ocrHint").textContent = "请选择材料文件"; return; }
+async function aiImport() {
+  const files = [...($("aiFile").files || [])];
+  if (!files.length) { $("aiHint").textContent = "请选择材料文件"; return; }
   const form = new FormData();
   form.append("file", files[0]);
-  form.append("provider", $("ocrProvider").value);
   form.append("auto_import", "true");
-  $("ocrBtn").disabled = true;
-  $("ocrHint").textContent = "解析中，可能需要几十秒…";
-  $("ocrResult").textContent = "";
+  $("aiImportBtn").disabled = true;
+  $("aiHint").textContent = "交给 AI 解析中，可能需要几十秒…";
+  $("aiResult").textContent = "";
   try {
-    const response = await fetch("/api/ocr/extract", { method: "POST", body: form });
+    const response = await fetch("/api/multimodal/extract", { method: "POST", body: form });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
     const lines = [
-      `解析器：${data.provider}`,
+      `接口：${data.provider}`,
       `拆出 ${data.counts.extracted} 题，入库 ${data.counts.imported}，重复 ${data.counts.duplicates}，不合法 ${data.counts.invalid}`,
     ];
     (data.warnings || []).forEach((warning) => lines.push(`注意：${warning}`));
     (data.invalid || []).forEach((item) => lines.push(`第 ${item.index} 题被拒：${(item.errors || []).slice(0, 2).join("；")}`));
-    $("ocrResult").textContent = lines.join("\n");
-    $("ocrHint").textContent = "";
-    $("ocrFile").value = "";
+    $("aiResult").textContent = lines.join("\n");
+    $("aiFile").value = "";
     loadInfo(); loadQuestions(); loadImports();
   } catch (error) {
-    $("ocrResult").textContent = `解析失败：${error.message}`;
-    $("ocrHint").textContent = "";
+    $("aiResult").textContent = `解析失败：${error.message}`;
   } finally {
-    $("ocrBtn").disabled = false;
+    $("aiImportBtn").disabled = false;
   }
 }
 
@@ -1197,6 +1293,8 @@ async function loadImports() {
 /* ---------------- 课件 / 导学案 ---------------- */
 const CW_KINDS = ["课件", "导学案", "教案", "素材"];
 
+let cwSectionIndex = {};   // section_code -> { name, unit, volume_label, version_name }
+
 async function loadCoursewareOptions() {
   const kindSelect = $("cwKind");
   const filterKind = $("cwFilterKind");
@@ -1207,8 +1305,7 @@ async function loadCoursewareOptions() {
     option.value = kind;
     option.textContent = kind;
     kindSelect.appendChild(option);
-    const second = option.cloneNode(true);
-    filterKind.appendChild(second);
+    filterKind.appendChild(option.cloneNode(true));
   });
 
   if (!state.versions.length) {
@@ -1222,12 +1319,23 @@ async function loadCoursewareOptions() {
     option.textContent = version.name;
     versionSelect.appendChild(option);
   });
-  versionSelect.onchange = () => cwFillVolumes(versionSelect.value);
-  $("cwVolume").onchange = () => cwLoadSections($("cwVolume").value);
-  if (state.versions.length) await cwFillVolumes(state.versions[0].code);
+  versionSelect.onchange = () => cwSelectVersion(versionSelect.value);
+  $("cwVolume").onchange = () => cwLoadTree($("cwVolume").value);
+
+  if (state.versions.length) {
+    versionSelect.value = state.versions[0].code;
+    const first = state.versions[0].volumes[0];
+    if (first) {
+      await cwFillVolumeOptions(state.versions[0].code);
+      await cwLoadTree(first.code);
+      const firstSection = document.querySelector(".cw-section");
+      if (firstSection) cwSelectSection(firstSection.dataset.code);
+    }
+  }
+  await cwRefreshCounts();
 }
 
-async function cwFillVolumes(versionCode) {
+async function cwFillVolumeOptions(versionCode) {
   const version = state.versions.find((item) => item.code === versionCode);
   const select = $("cwVolume");
   select.innerHTML = "";
@@ -1238,25 +1346,91 @@ async function cwFillVolumes(versionCode) {
     option.textContent = volume.name;
     select.appendChild(option);
   });
-  if (version.volumes.length) await cwLoadSections(version.volumes[0].code);
 }
 
-async function cwLoadSections(volumeCode) {
-  const select = $("cwSection");
-  select.innerHTML = '<option value="">（不挂载到具体节）</option>';
+async function cwSelectVersion(versionCode) {
+  await cwFillVolumeOptions(versionCode);
+  const volumeCode = $("cwVolume").value;
+  if (volumeCode) await cwLoadTree(volumeCode);
+}
+
+async function cwLoadTree(volumeCode) {
+  const tree = $("cwTree");
+  cwSectionIndex = {};
+  tree.innerHTML = '<div class="hint">加载中…</div>';
   if (!volumeCode) return;
-  const volume = await api(`/api/catalog/volumes/${volumeCode}`);
-  volume.units.forEach((unit) => {
-    const group = document.createElement("optgroup");
-    group.label = unit.name;
-    unit.sections.forEach((section) => {
-      const option = document.createElement("option");
-      option.value = section.code;
-      option.textContent = section.name;
-      group.appendChild(option);
+  try {
+    const volume = await api(`/api/catalog/volumes/${volumeCode}`);
+    tree.innerHTML = "";
+    volume.units.forEach((unit) => {
+      const heading = document.createElement("div");
+      heading.className = "cw-unit";
+      heading.textContent = unit.name;
+      tree.appendChild(heading);
+      unit.sections.forEach((section) => {
+        cwSectionIndex[section.code] = {
+          name: section.name,
+          unit: unit.name,
+          volume_name: volume.name,
+          version_name: volume.version?.name || "",
+        };
+        const row = document.createElement("div");
+        row.className = "cw-section-row";
+        const select = document.createElement("button");
+        select.type = "button";
+        select.className = "cw-section";
+        select.dataset.code = section.code;
+        select.innerHTML = `<span class="cw-section-name">${escapeHtml(section.name)}</span>` +
+          `<span class="cw-count" data-code="${section.code}">0</span>`;
+        select.onclick = () => cwSelectSection(section.code);
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "cw-section-add";
+        add.dataset.code = section.code;
+        add.title = `在此节上传课件：${section.name}`;
+        add.textContent = "+";
+        add.onclick = () => cwSelectSection(section.code, { focusUpload: true });
+        row.append(select, add);
+        tree.appendChild(row);
+      });
     });
-    select.appendChild(group);
+    if (!tree.children.length) tree.innerHTML = '<div class="hint">该册次没有可挂载的节。</div>';
+    const current = $("cwSection").value;
+    if (current && cwSectionIndex[current]) cwSelectSection(current);
+  } catch (error) {
+    tree.innerHTML = `<div class="hint">目录加载失败：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function cwSelectSection(sectionCode, options = {}) {
+  const info = cwSectionIndex[sectionCode];
+  if (!info) return;
+  $("cwSection").value = sectionCode;
+  $("cwOnlySection").checked = true;
+  document.querySelectorAll(".cw-section").forEach((button) => {
+    button.classList.toggle("active", button.dataset.code === sectionCode);
   });
+  const trail = [info.version_name, info.volume_name, info.unit, info.name].filter(Boolean);
+  $("cwBreadcrumb").textContent = trail.join(" / ");
+  $("cwTarget").textContent = `当前挂载：${trail.join(" / ")}`;
+  loadCoursewares();
+  if (options.focusUpload) {
+    $("cwUploadCard").scrollIntoView({ behavior: "smooth", block: "center" });
+    $("cwTitle").focus();
+  }
+}
+
+async function cwRefreshCounts() {
+  try {
+    const data = await api("/api/coursewares?status=active&limit=200");
+    const counts = {};
+    data.items.forEach((item) => {
+      if (item.section_code) counts[item.section_code] = (counts[item.section_code] || 0) + 1;
+    });
+    document.querySelectorAll(".cw-count").forEach((node) => {
+      node.textContent = String(counts[node.dataset.code] || 0);
+    });
+  } catch (_) { /* 计数失败不影响浏览 */ }
 }
 
 async function syncCoursewareToSection(sectionCode) {
@@ -1268,12 +1442,10 @@ async function syncCoursewareToSection(sectionCode) {
     );
     if (!version) return;
     $("cwVersion").value = version.code;
-    await cwFillVolumes(version.code);
+    await cwFillVolumeOptions(version.code);
     $("cwVolume").value = section.volume_code;
-    await cwLoadSections(section.volume_code);
-    $("cwSection").value = sectionCode;
-    $("cwOnlySection").checked = true;
-    await loadCoursewares();
+    await cwLoadTree(section.volume_code);
+    cwSelectSection(sectionCode);
   } catch (_) { /* 同步失败不影响主流程 */ }
 }
 
@@ -1304,6 +1476,7 @@ async function uploadCourseware() {
     $("cwNote").value = "";
     $("cwFiles").value = "";
     loadCoursewares();
+    cwRefreshCounts();
     loadInfo();
   } catch (error) {
     $("cwResult").textContent = `上传失败：${error.message}`;
@@ -1371,6 +1544,7 @@ async function removeCourseware(item) {
   try {
     await api(`/api/coursewares/${item.id}`, { method: "DELETE" });
     loadCoursewares();
+    cwRefreshCounts();
     loadInfo();
   } catch (error) {
     $("cwList").innerHTML = `<div class="hint">删除失败：${escapeHtml(error.message)}</div>`;
@@ -1417,7 +1591,7 @@ $("knowledgeSearch").oninput = (event) => filterKnowledge(event.target.value);
 $("generateBtn").onclick = generate;
 $("savePracticeBtn").onclick = savePractice;
 $("cwUploadBtn").onclick = uploadCourseware;
-$("ocrBtn").onclick = ocrImport;
+$("aiImportBtn").onclick = aiImport;
 $("asUploadBtn").onclick = uploadAssessment;
 $("asGenerateBtn").onclick = generateFromAssessment;
 $("asAiBtn").onclick = runAiDiagnosis;
@@ -1457,18 +1631,27 @@ $("fImages").onchange = async (event) => {
 };
 $("fType").onchange = () => {
   const type = $("fType").value;
-  const noOptions = type === "填空" || type === "简答";
+  const noOptions = type !== "单项选择";
   $("optionsBox").style.display = noOptions ? "none" : "";
 };
 
-loadInfo();
-loadContractEnums().catch(() => {});
-loadVersions().catch((error) => { $("status").textContent = `目录加载失败：${error.message}`; });
-loadKnowledgeTree().catch(() => {});
-loadQuestions().catch(() => {});
-loadPractices().catch(() => {});
-loadCoursewareOptions().then(() => loadCoursewares()).catch(() => {});
-loadOcrProviders().catch(() => {});
-loadAssessmentPracticeOptions().catch(() => {});
-loadAssessments().catch(() => {});
-loadImports().catch(() => {});
+let started = false;
+function startApp() {
+  if (started) return;
+  started = true;
+  loadInfo();
+  loadContractEnums().catch(() => {});
+  loadVersions().catch((error) => { $("status").textContent = `目录加载失败：${error.message}`; });
+  loadKnowledgeTree().catch(() => {});
+  loadQuestions().catch(() => {});
+  loadPractices().catch(() => {});
+  loadCoursewareOptions().then(() => loadCoursewares()).catch(() => {});
+  loadAiStatus().catch(() => {});
+  loadAssessmentPracticeOptions().catch(() => {});
+  loadAssessments().catch(() => {});
+  loadImports().catch(() => {});
+}
+
+initTheme();
+initWorkspaceNav();
+if (!initGate()) startApp();

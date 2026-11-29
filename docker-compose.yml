@@ -8,26 +8,40 @@ services:
         APT_MIRROR: ${APT_MIRROR:-}
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
         INSTALL_FONTS: ${INSTALL_FONTS:-1}
-    # 想固定版本就改这里，或用 GEOBANK_IMAGE=geobank:0.8.0 docker compose up -d
+    # 本地构建默认用 geobank:latest；要从 GHCR 拉私有镜像，在 .env 里设置 GEOBANK_IMAGE
     image: ${GEOBANK_IMAGE:-geobank:latest}
     container_name: geobank
     restart: unless-stopped
+    init: true
     ports:
-      # 只监听宿主机端口即可；外网访问请用 VPN 或反向代理，不要把 8000 直接映射到公网
-      - "${GEOBANK_PORT:-8000}:8000"
+      # 默认只监听本机；Tailscale 直连或其他设备访问时，在 .env 设 GEOBANK_BIND_IP=0.0.0.0
+      # 并设置 GEOBANK_ACCESS_TOKEN（见 .env.example）
+      - "${GEOBANK_BIND_IP:-127.0.0.1}:${GEOBANK_PORT:-38888}:8000"
     environment:
       GEOBANK_DATA_DIR: /data
       TZ: ${TZ:-Asia/Shanghai}
       GEOBANK_LOG_LEVEL: ${GEOBANK_LOG_LEVEL:-INFO}
-      # 自动导入（M5）：OpenAI 兼容的多模态接口；不填则只能手动/JSONL 导入
-      GEOBANK_OCR_PROVIDER: ${GEOBANK_OCR_PROVIDER:-auto}
-      GEOBANK_OCR_BASE_URL: ${GEOBANK_OCR_BASE_URL:-}
-      GEOBANK_OCR_API_KEY: ${GEOBANK_OCR_API_KEY:-}
-      GEOBANK_OCR_MODEL: ${GEOBANK_OCR_MODEL:-}
-      GEOBANK_OCR_TIMEOUT: ${GEOBANK_OCR_TIMEOUT:-120}
+      # 远程访问必填：所有 /api/* 都要求 X-GeoBank-Token；留空则保持内网无口令行为
+      GEOBANK_ACCESS_TOKEN: ${GEOBANK_ACCESS_TOKEN:-}
+      # PDF 字体覆盖路径（可选），不填则按镜像内置文泉驿 / data/fonts 顺序查找
+      GEOBANK_PDF_FONT: ${GEOBANK_PDF_FONT:-}
+      # 容器内运行用户；与宿主机 data 目录属主保持一致
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      # 多模态 AI：自动导入拆题与学情 AI 诊断共用；不填则只能手动/JSONL 导入
+      GEOBANK_AI_BASE_URL: ${GEOBANK_AI_BASE_URL:-}
+      GEOBANK_AI_API_KEY: ${GEOBANK_AI_API_KEY:-}
+      GEOBANK_AI_MODEL: ${GEOBANK_AI_MODEL:-}
+      GEOBANK_AI_TIMEOUT: ${GEOBANK_AI_TIMEOUT:-120}
     volumes:
-      # SQLite、题目图片、课件、备份都在这一个目录里，备份只需拷走 ./data
-      - ./data:/data
+      # SQLite（WAL）、题目图片、课件、备份都在 /data；务必用 NAS 本地卷，不要放 SMB/NFS 共享
+      - ${GEOBANK_DATA_DIR:-./data}:/data
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - NET_RAW
+      - SYS_PTRACE
+      - MKNOD
     healthcheck:
       test:
         [

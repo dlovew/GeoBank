@@ -1,130 +1,95 @@
-# GeoBank 部署指南（Docker / NAS）
+# GeoBank 部署指南（Docker / NAS / 远程访问）
 
-> 适用版本：0.8.0（数据库 schema v5）
-> 系统本身**不带登录与权限**，按"单人内网自用"设计。**不要把它直接暴露到公网**，外网访问用 VPN 或带认证的反向代理。
+> 适用版本：0.9.0（数据库 schema v6）。
+> 安全基线：默认只监听宿主机回环地址；**远程访问必须同时设置访问口令，并经 Tailscale 或带认证的 HTTPS 反向代理进入**。不要让 38888 端口裸奔到公网。
 
 ## 一、要求
 
 | 项 | 要求 |
 | --- | --- |
-| 硬件 | x86_64 / arm64，内存 512 MB 起（OCR 走外部 API，不在本地跑模型） |
+| 硬件 | x86_64 / arm64，内存 512 MB 起（识别走外部多模态 API，不在本地跑模型） |
 | 系统 | 任何能跑 Docker 的 Linux/macOS/Windows；NAS 需支持 Docker Compose v2 |
-| Docker | 20.10+，Compose v2（`docker compose` 而非 `docker-compose`） |
-| 磁盘 | 镜像约 350 MB；数据按题目图片与课件实际占用增长 |
+| Docker | 20.10+，Compose v2（`docker compose` 而非 `docker-compose`）；Dockerfile 不依赖 BuildKit 专有语法 |
+| 磁盘 | 镜像约 300–350 MB（不再打包本地 PDF/Word 解析库）；数据按题目图片与课件实际占用增长 |
+| 数据卷 | SQLite 使用 WAL，务必放在 NAS **本地卷**，不要放 SMB/NFS 网络共享 |
 
-## 二、快速开始
+## 二、快速开始（NAS 本地）
 
 ```sh
-# 1. 准备配置（可选：端口、时区、OCR）
+# 1. 准备配置
 cp .env.example .env
 
-# 2. 构建并启动
+# 2. 构建并启动（默认 127.0.0.1:38888，容器内为 8000）
 docker compose up -d --build
 
 # 3. 看状态与日志
 docker compose ps
 docker compose logs -f geobank
 
-# 4. 打开浏览器
-#    http://<NAS_IP>:8000/
-#    接口文档 http://<NAS_IP>:8000/api/docs
+# 4. 本机浏览器打开
+#    http://127.0.0.1:38888/
 ```
 
-首次启动会自动建库（schema v5）、加载教材目录与知识点词表、创建 `/data/assets`。健康检查通过后 `docker compose ps` 显示 `healthy`。
+首次启动会建库、加载教材目录与知识点词表，并创建 `/data/{assets,backups,fonts}`。健康检查通过后 `docker compose ps` 显示 `healthy`。
+
+容器以非 root 运行，默认 UID/GID 1000。若 NAS 上 `./data` 属主不同，在 `.env` 改 `PUID`/`PGID` 后重建容器；入口脚本会在启动前自动修正 `/data` 属主。
 
 ## 三、打包镜像
 
 ### 3.1 本机构建
 
 ```sh
-# 带版本号构建（推荐，便于回滚）
-docker build -t geobank:0.8.0 .
-docker tag geobank:0.8.0 geobank:latest
-```
+docker build -t geobank:0.9.0 .
+docker tag geobank:0.9.0 geobank:latest
 
-**国内网络（构建卡在 `apt-get update` 或 pip 下载慢）**：换镜像源，通常能从十几分钟降到 1–2 分钟。
-
-```sh
-docker build -t geobank:0.8.0 \
+# 国内网络加速
+docker build -t geobank:0.9.0 \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
   --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple .
-
-# 或用 compose（写进 .env 后自动透传）
-#   APT_MIRROR=mirrors.aliyun.com
-#   PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple
-docker compose build
 ```
 
-构建阶段已为 apt 列表与 pip 缓存加了 BuildKit 缓存挂载（`--mount=type=cache`），**中途失败后重试不会重新下载已拿到的索引/包**。看进度用 `docker build --progress=plain .`。
+`.dockerignore` 已排除 `reference/`、`.tools/`、本地数据库与备份，构建上下文只有源码与契约数据。
 
-实在装不上系统字体时可以跳过（PDF 改用挂载的字体）：
+跳过系统字体（PDF 改用挂载的字体）：
 
 ```sh
-docker build -t geobank:0.8.0 --build-arg INSTALL_FONTS=0 .
-# 然后把任意 .ttf/.ttc 放进 ./data/fonts/（容器内 /data/fonts），PDF 会自动发现
+docker build -t geobank:0.9.0 --build-arg INSTALL_FONTS=0 .
+# 把任意 .ttf/.ttc 放进 ./data/fonts/，PDF 会自动发现
+# 注意：tzdata 与非 root 运行不受 INSTALL_FONTS 影响
 ```
-
-`.dockerignore` 已排除 `reference/`、`.tools/`、`data/.cache`、本地数据库等，构建上下文只有源码与契约数据（约 2 MB，不含缓存）。
 
 ### 3.2 导出到没有外网的 NAS
 
-```sh
-# 在有网的机器上
-docker save geobank:0.8.0 -o geobank-0.8.0.tar
-gzip geobank-0.8.0.tar
-
-# 拷到 NAS 后
-gunzip geobank-0.8.0.tar.gz
-docker load -i geobank-0.8.0.tar
-docker images | grep geobank
-```
-
-随后在 NAS 上用同一个 `docker-compose.yml`，把 `image:` 改成 `geobank:0.8.0`（或设置 `GEOBANK_IMAGE=geobank:0.8.0`），并**删掉 `build:` 段**或保持原样（有 build 段时 compose 只在本地无镜像时才构建）：
+`docker save` 得到的是**单架构**镜像，架构必须与目标 NAS 一致：
 
 ```sh
-GEOBANK_IMAGE=geobank:0.8.0 docker compose up -d
+# 有网机器上（arm64 NAS 用 --platform linux/arm64 构建）
+docker buildx build --platform linux/arm64 -t geobank:0.9.0 --load .
+docker save geobank:0.9.0 -o geobank-0.9.0.tar
+
+# NAS 上
+docker load -i geobank-0.9.0.tar
+GEOBANK_IMAGE=geobank:0.9.0 docker compose up -d
 ```
 
-### 3.3 由 GitHub Actions 自动构建（推荐，NAS 直接拉）
+### 3.3 GitHub Actions 多架构镜像
 
-仓库自带 `.github/workflows/docker.yml`：推送到 `main` 或打 `v*` 标签时，自动构建 **amd64 + arm64** 并推送到 GHCR。
+推送到 `main` 会自动构建 `linux/amd64` + `linux/arm64` 并推送 GHCR（含 QEMU 跨架构步骤）：
 
 ```text
-ghcr.io/dlovew/geobank:latest       # 默认分支最新
-ghcr.io/dlovew/geobank:0.9.0        # 取自 backend/app/config.py 的 APP_VERSION
-ghcr.io/dlovew/geobank:sha-172412e  # 每次提交
+ghcr.io/dlovew/geobank:latest
+ghcr.io/dlovew/geobank:0.9.0
+ghcr.io/dlovew/geobank:sha-<短哈希>
 ```
 
-镜像只构建 `linux/amd64`（NAS 若为 arm64 需要在 workflow 里加回 `linux/arm64`）。
-
-私有仓库的镜像默认也是私有，NAS 上需要先登录（密码用 PAT，勾 `read:packages`）：
+私有镜像先在 NAS 登录（PAT 勾 `read:packages`）：
 
 ```sh
-echo "你的PAT" | docker login ghcr.io -u dlovew --password-stdin
+echo "<你的PAT>" | docker login ghcr.io -u dlovew --password-stdin
 docker pull ghcr.io/dlovew/geobank:latest
 ```
 
-NAS 上不用改 `docker-compose.yml`，在 `.env` 里指定镜像即可（compose 的 `image:` 已经是变量）：
-
-```dotenv
-GEOBANK_IMAGE=ghcr.io/dlovew/geobank:0.9.0
-```
-
-`docker compose pull` 会拉取它；本机没有该镜像时 `build:` 段才会触发构建，所以 NAS 上不会重新编译。
-
-更新：
-
-```sh
-docker compose pull && docker compose up -d
-```
-
-### 3.4 多架构（群晖/树莓派等 arm64）
-
-```sh
-docker buildx build --platform linux/amd64,linux/arm64 -t geobank:0.8.0 --push <你的镜像仓库>
-# 或只给本机架构导出：
-docker buildx build --platform linux/arm64 -t geobank:0.8.0 --load .
-```
+在 `.env` 里设置 `GEOBANK_IMAGE=ghcr.io/dlovew/geobank:latest` 后 `docker compose pull && docker compose up -d`。
 
 ## 四、目录与数据卷
 
@@ -137,116 +102,155 @@ docker buildx build --platform linux/arm64 -t geobank:0.8.0 --load .
 └─ fonts/                   （可选）放 .ttf/.ttc 覆盖 PDF 字体
 ```
 
-容器内 `/app/data` 是**只读的契约数据**（教材目录、知识点词表），随镜像分发，不要在宿主机改它——要加教材请改仓库里的 `data/curriculum/` 后重建镜像。
+容器内 `/app/data` 是**只读的契约数据**（教材目录、知识点词表），随镜像分发。新增教材请改仓库 `data/curriculum/` 后重建镜像。
 
 ## 五、环境变量
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `GEOBANK_PORT` | 8000 | 宿主机映射端口 |
-| `TZ` | Asia/Shanghai | 时区（镜像已装 tzdata） |
+| `GEOBANK_BIND_IP` | 127.0.0.1 | 宿主机监听地址；远程访问改 `0.0.0.0` 并务必设置口令 |
+| `GEOBANK_PORT` | 38888 | 宿主机映射端口（容器内固定 8000） |
+| `GEOBANK_DATA_DIR` | ./data | 数据目录，建议写 NAS 本地绝对路径 |
+| `GEOBANK_ACCESS_TOKEN` | 空 | 访问口令；非空时所有 `/api/*` 都要求 `X-GeoBank-Token`，`/api/health` 例外 |
+| `PUID` / `PGID` | 1000 / 1000 | 容器内运行用户，与宿主机 data 目录属主一致 |
+| `TZ` | Asia/Shanghai | 时区（镜像已装 tzdata，与字体开关无关） |
 | `GEOBANK_LOG_LEVEL` | INFO | 日志级别 |
-| `GEOBANK_OCR_PROVIDER` | auto | `auto`/`openai`/`mock` |
-| `GEOBANK_OCR_BASE_URL` | 空 | OpenAI 兼容接口地址 |
-| `GEOBANK_OCR_API_KEY` | 空 | 接口 Key |
-| `GEOBANK_OCR_MODEL` | 空 | 模型名，如 `qwen-vl-max` |
-| `GEOBANK_OCR_TIMEOUT` | 120 | 解析超时（秒） |
-| `GEOBANK_PDF_FONT` | 空 | 指定 PDF 中文字体路径（容器内默认用 `fonts-wqy-zenhei`） |
+| `GEOBANK_AI_BASE_URL` | 空 | OpenAI 兼容多模态接口地址 |
+| `GEOBANK_AI_API_KEY` | 空 | 接口 Key（注意 `.env` 权限设为 600） |
+| `GEOBANK_AI_MODEL` | 空 | 模型名，如 `qwen-vl-max` |
+| `GEOBANK_AI_TIMEOUT` | 120 | 单次请求超时（秒），允许 10–900，非法值回退默认 |
+| `GEOBANK_PDF_FONT` | 空 | PDF 字体覆盖路径；路径无效会自动回退内置字体 |
 | `GEOBANK_IMAGE` | geobank:latest | compose 使用的镜像 tag |
 
-OCR 示例（`.env`）：
+多模态 AI 示例（`.env`）：
 
 ```dotenv
-GEOBANK_OCR_PROVIDER=openai
-GEOBANK_OCR_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-GEOBANK_OCR_API_KEY=sk-xxxx
-GEOBANK_OCR_MODEL=qwen-vl-max
+GEOBANK_AI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+GEOBANK_AI_API_KEY=sk-xxxx
+GEOBANK_AI_MODEL=qwen-vl-max
 ```
 
-改完 `docker compose up -d` 会重建容器并生效。
+三项都填好即启用“自动导入”与“学情 AI 诊断”。材料原样发给模型，服务端不做本地解析；PDF / Word 识别能力取决于所配模型。
 
-## 六、备份与恢复
+## 六、远程访问：从任何地方使用
 
-### 6.1 备份（可在线执行）
+GeoBank 是单用户工具，没有账号体系和权限分级。远程访问请按下面顺序做：
+
+### 6.1 设置访问口令（必做）
 
 ```sh
-# 容器内（推荐，路径一致）
-docker compose exec geobank python tools/backup.py
-
-# 宿主机
-python tools/backup.py --data-dir ./data
+# 生成随机口令
+openssl rand -hex 24
 ```
 
-产物：`data/backups/geobank-<时间>.zip`，内含 `manifest.json`（schema 版本、各表行数、文件数）+ 一致性快照的 `geobank.db` + `assets/`。
-SQLite 用官方 backup API 取快照，**服务运行中备份也是安全**的。
+写入 `.env`：
 
-建议：NAS 计划任务每天执行一次，并把 `data/backups/` 同步到别的盘。
-
-### 6.2 恢复（必须停服务）
-
-```sh
-docker compose down
-docker compose run --rm geobank python tools/restore.py --archive /data/backups/geobank-20261129-1530.zip --force
-docker compose up -d
+```dotenv
+GEOBANK_BIND_IP=0.0.0.0
+GEOBANK_ACCESS_TOKEN=<上一步生成的口令>
 ```
 
-恢复脚本会：校验包内路径（拒绝 `..` 与绝对路径）→ 旧库改名 `geobank.db.bak-<时间>` → 清理旧 `-wal/-shm` → 解包 `assets/` → 逐表比对行数并打印 `[ok]/[不一致]`。
+重建容器：`docker compose up -d`。浏览器首次打开会显示口令门，输入后口令只保存在当前浏览器会话（`sessionStorage`），前端所有请求自动带 `X-GeoBank-Token`。
 
-Windows 本地也可以直接双击 `backup.bat` / 把 zip 拖到 `restore.bat` 上。
+口令保护的是**全部** `/api/*`（包括读取题目和答案），不是只保护写操作。`/api/health` 例外，供容器健康检查使用。口令不是多用户账号，别把它发给别人当共享账号用。
 
-## 七、升级
+### 6.2 推荐路径 A：Tailscale（最简单）
 
-```sh
-git pull                     # 或替换源码包
-docker compose build --no-cache
-docker compose up -d
+NAS 装 Tailscale，手机/电脑也装并登录同一账号。设置 `GEOBANK_BIND_IP=0.0.0.0` + 口令后，直接用 Tailscale 分配的 IP 访问：
+
+```text
+http://<NAS 的 Tailscale IP>:38888/
 ```
 
-数据库迁移在启动时自动执行（`PRAGMA user_version` 逐版补齐），不需要手工 SQL。升级前先备份。
+流量走加密隧道，不需要公网端口、域名或证书。**不要**用 Tailscale Funnel 把这个端口公开到公网。
 
-## 八、外网访问与安全
+### 6.3 推荐路径 B：反向代理 + HTTPS + 认证
 
-系统**没有账号体系**，因此：
+适用于想要正常域名访问的场景（Nginx Proxy Manager / Caddy / 群晖反代）：
 
-- 首选 **VPN**（WireGuard / Tailscale / NAS 自带 VPN），手机和电脑接进内网后访问 `http://NAS_IP:8000`。
-- 其次 **反向代理 + HTTPS + 基础认证**（Nginx Proxy Manager、Caddy、群晖反代均可）：
+1. compose 保持 `GEOBANK_BIND_IP=127.0.0.1`，只让反代访问。
+2. 反代配置 HTTPS + 基础认证（或 Authelia/Authentik 等 forward_auth）。
+3. 设置 `client_max_body_size 200m`（课件/zip 上传上限）。
+4. 传递 `X-Forwarded-*` 头；镜像已用 `--forwarded-allow-ips "*"` 接受反代头。
 
 ```nginx
 location / {
     auth_basic "GeoBank";
     auth_basic_user_file /etc/nginx/.htpasswd;
-    proxy_pass http://127.0.0.1:8000;
+    proxy_pass http://127.0.0.1:38888;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
-    client_max_body_size 200m;   # 课件与 zip 上传
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 200m;
 }
 ```
 
-- **不要**把 `8000` 端口直接映射到公网，也不要用端口转发裸奔。
-- 建议只在局域网监听；如宿主机多网卡，可把 compose 的端口绑定改为 `127.0.0.1:8000:8000`，仅让反代访问。
+仍建议同时设置 `GEOBANK_ACCESS_TOKEN`，形成双层防护。
+
+### 6.4 验收
+
+```sh
+curl -s http://127.0.0.1:38888/api/health        # 无需口令，status=ok
+curl -s -o /dev/null -w '%{http_code}' http://<地址>/api/info   # 未带口令应为 401
+curl -s -H 'X-GeoBank-Token: <口令>' http://<地址>/api/info      # 200
+```
+
+## 七、备份与恢复
+
+```sh
+# 容器内（推荐，路径一致）
+docker compose exec -T geobank python tools/backup.py
+
+# 宿主机
+python tools/backup.py --data-dir ./data
+```
+
+产物：`data/backups/geobank-<时间>.zip`，内含 `manifest.json`（schema 版本、12 张表行数、文件数）+ 一致性快照的 `geobank.db` + `assets/`。SQLite 用官方 backup API 取快照，服务运行中备份也安全。建议 NAS 计划任务每天执行，并把备份同步到另一块盘。
+
+恢复必须停服务：
+
+```sh
+docker compose down
+docker compose run --rm -T geobank python tools/restore.py --archive /data/backups/geobank-20261129-1530.zip --force
+docker compose up -d
+```
+
+恢复脚本会校验包内路径、保留旧库、清理旧 `-wal/-shm`、解包 `assets/`，并逐表比对行数。备份与恢复统一在容器内执行，不提供 Windows 专用脚本。
+
+## 八、升级
+
+```sh
+git pull                     # 或替换源码包，保留 .env 与 ./data
+docker compose build --no-cache
+docker compose up -d
+```
+
+启动时会自检数据目录可写性并初始化 SQLite；升级前先备份。前端 CSS/JS 按文件修改时间注入版本参数，升级后浏览器不会继续使用旧缓存。
 
 ## 九、常见问题
 
 | 现象 | 处理 |
 | --- | --- |
-| `docker compose ps` 一直 `starting` | 看 `docker compose logs geobank`；多为 `/data` 权限或 schema 迁移失败 |
-| 构建卡在 `apt-get update` / 索引下载 | 国内访问 `deb.debian.org` 慢：加 `--build-arg APT_MIRROR=mirrors.aliyun.com`；重试会命中缓存 |
+| `docker compose ps` 一直 `starting` | 看 `docker compose logs geobank`；多为 `/data` 权限或目录不可写（启动日志会明确提示） |
+| 构建卡在 `apt-get update` | 国内网络加 `--build-arg APT_MIRROR=mirrors.aliyun.com` |
 | 构建卡在 pip 下载 | 加 `--build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple` |
 | 不想装系统字体 | `--build-arg INSTALL_FONTS=0`，再把字体放进 `./data/fonts/` |
-| 打不开页面 | 确认端口未被占用；反代场景确认 `client_max_body_size` |
-| PDF 中文变方块/空白 | 镜像内已有文泉驿；若挂载了 `data/fonts`，确认字体文件完整或设置 `GEOBANK_PDF_FONT` |
-| 课件上传 413 | 反代/网关的请求体上限太小，调到 200 MB |
-| OCR 返回 409 | 没配 `GEOBANK_OCR_*`；`GET /api/ocr/providers` 可查看缺哪项 |
+| 打不开页面 | 确认监听地址与端口；远程访问必须设 `GEOBANK_BIND_IP=0.0.0.0` + `GEOBANK_ACCESS_TOKEN` |
+| 页面提示"需要访问口令" | 输入 `.env` 里 `GEOBANK_ACCESS_TOKEN` 的值；口令错会明确提示 |
+| PDF 中文变方块 | 镜像内置文泉驿；若 `GEOBANK_PDF_FONT` 填错会自动回退，检查 `data/fonts` 字体是否完整 |
+| 课件上传 413 | 反代 `client_max_body_size` 调到 200 MB |
+| 多模态解析返回 409 | 没配齐 `GEOBANK_AI_*`；`GET /api/multimodal/status` 可查看配置状态 |
 | 时间不对 | 确认 `TZ` 与宿主机时区；镜像已装 tzdata |
-| 想用非 root 运行 | 自行在 compose 里加 `user: "1000:1000"`，并确保 `./data` 属主匹配 |
+| 权限问题 | 用 `id -u` / `id -g` 查宿主机 data 属主，填到 `.env` 的 `PUID`/`PGID` |
 
 ## 十、部署验收清单
 
 ```sh
 docker compose up -d --build
-docker compose ps                                   # healthy
-curl -s http://127.0.0.1:8000/api/health            # status=ok，6 项 checks 全 true
-curl -s http://127.0.0.1:8000/api/info              # 目录：2 版本 / 10 册 / 168 节
-docker compose exec geobank python tools/backup.py  # 能产出 zip
-docker compose restart geobank                      # 重启后数据仍在
+docker compose ps                                    # healthy
+curl -s http://127.0.0.1:38888/api/health             # status=ok，6 项 checks 全 true
+curl -s -H 'X-GeoBank-Token: <口令>' http://127.0.0.1:38888/api/info
+docker compose exec -T geobank python tools/backup.py
+docker compose restart geobank                       # 重启后数据仍在
 ```

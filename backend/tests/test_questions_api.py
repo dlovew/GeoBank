@@ -108,7 +108,7 @@ def test_search_filters(client, make_question) -> None:
     assert client.get("/api/questions?q=地中海").json()["total"] == 1
     assert client.get("/api/questions?difficulty_min=4").json()["total"] == 1
     assert client.get("/api/questions?status=published").json()["total"] == 2
-    assert client.get("/api/questions?question_type=单选").json()["total"] >= 2
+    assert client.get("/api/questions?question_type=单项选择").json()["total"] >= 2
 
     parent = client.get("/api/questions?knowledge_codes=nature.atmos").json()
     assert parent["total"] == 3, "父级知识点应命中所有子节点题目"

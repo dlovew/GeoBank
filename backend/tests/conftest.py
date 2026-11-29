@@ -15,7 +15,7 @@ BACKEND = ROOT / "backend"
 _TMP = Path(tempfile.mkdtemp(prefix="geobank-test-"))
 os.environ["GEOBANK_DATA_DIR"] = str(_TMP / "data")
 os.environ["GEOBANK_LOG_LEVEL"] = "ERROR"
-for key in ("GEOBANK_OCR_PROVIDER", "GEOBANK_OCR_BASE_URL", "GEOBANK_OCR_API_KEY", "GEOBANK_OCR_MODEL"):
+for key in ("GEOBANK_AI_BASE_URL", "GEOBANK_AI_API_KEY", "GEOBANK_AI_MODEL", "GEOBANK_AI_TIMEOUT"):
     os.environ.pop(key, None)
 
 sys.path.insert(0, str(BACKEND))
@@ -65,6 +65,8 @@ def _clean_tables(client):
             "coursewares",
             "import_batches",
             "assets",
+            "assessment_items",
+            "assessments",
         ):
             connection.execute(f"DELETE FROM {table}")
     shutil.rmtree(settings.asset_dir, ignore_errors=True)
@@ -81,7 +83,7 @@ def question_payload(**overrides) -> dict:
         ],
         "answer": "B",
         "difficulty": 2,
-        "question_type": "单选",
+        "question_type": "单项选择",
         "knowledge_points": [KP_HEATING],
         "source": "手动录入",
     }

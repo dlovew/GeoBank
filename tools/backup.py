@@ -33,7 +33,11 @@ def db_counts(db_path: Path) -> dict:
             for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         counts = {}
-        for table in ("questions", "coursewares", "practices", "assets", "import_batches"):
+        for table in (
+            "questions", "question_options", "question_knowledge_points", "question_images",
+            "review_log", "assets", "practices", "practice_items", "assessments",
+            "assessment_items", "import_batches", "coursewares",
+        ):
             if table in tables:
                 counts[table] = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         schema_version = connection.execute("PRAGMA user_version").fetchone()[0]

@@ -33,7 +33,9 @@ def find_font() -> Path | None:
     override = os.environ.get("GEOBANK_PDF_FONT", "").strip()
     if override:
         path = Path(override).expanduser()
-        return path if path.is_file() else None
+        # 覆盖路径写错不应让整个 PDF 功能不可用，继续按下面的顺序回退
+        if path.is_file():
+            return path
 
     fonts_dir = settings.data_dir / "fonts"
     if fonts_dir.is_dir():

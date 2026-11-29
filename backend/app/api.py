@@ -17,7 +17,7 @@ from . import (
     coursewares,
     db,
     imports,
-    ocr,
+    multimodal,
     pdf as pdf_export,
     practice,
     print_view,
@@ -377,7 +377,12 @@ def delete_question(question_id: str, hard: bool | None = None) -> dict:
 @router.post("/questions/{question_id}/status", tags=["questions"])
 def set_question_status(question_id: str, payload: dict) -> dict:
     status = str(payload.get("status", "")).strip()
-    record = questions.set_status(question_id, status, str(payload.get("note", "")))
+    try:
+        record = questions.set_status(question_id, status, str(payload.get("note", "")))
+    except questions.InvalidTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     if record is None:
         raise HTTPException(status_code=404, detail="题目不存在")
     return record
@@ -602,31 +607,26 @@ def _guess_media(filename: str, data: bytes, declared: str) -> str:
     return detected[0] if detected else ""
 
 
-@router.get("/ocr/providers", tags=["import"])
-def ocr_providers() -> dict:
-    providers = ocr.providers_info()
-    try:
-        resolved = ocr.resolve_provider("")
-    except ocr.ProviderUnavailable:
-        resolved = ""
-    return {"providers": providers, "resolved": resolved}
+@router.get("/multimodal/status", tags=["import"])
+def multimodal_status() -> dict:
+    """查看多模态接口是否已配置（不回显密钥）。"""
+    return multimodal.status()
 
 
-@router.post("/ocr/extract", tags=["import"])
-async def ocr_extract(
+@router.post("/multimodal/extract", tags=["import"])
+async def multimodal_extract(
     file: UploadFile = File(...),
-    provider: str = Form(""),
     auto_import: bool = Form(True),
 ) -> dict:
-    """上传图片/PDF/Word，走多模态解析并按契约入库（默认落 draft）。"""
+    """材料直传多模态模型拆题并按契约入库（默认落 draft）。"""
     data = await file.read()
     name = _safe_filename(file.filename)
     media_type = _guess_media(name, data, file.content_type or "")
     try:
-        result = ocr.extract(data, name, media_type, provider)
-    except ocr.ProviderUnavailable as exc:
+        result = multimodal.extract(data, name, media_type)
+    except multimodal.AiUnavailable as exc:
         raise HTTPException(status_code=409, detail=str(exc))
-    except ocr.ExtractionFailed as exc:
+    except multimodal.AiRequestFailed as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
     material_id = None
@@ -646,7 +646,7 @@ async def ocr_extract(
         "invalid": len(imported["invalid"]),
     }
     batch = imports.record_batch(
-        kind="ocr",
+        kind="multimodal",
         filename=name,
         provider=result["provider"],
         media_type=media_type,
@@ -743,12 +743,8 @@ def assessment_ai(assessment_id: str, payload: dict | None = None) -> dict:
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc.args[0] if exc.args else exc))
 
-    try:
-        provider = ocr.resolve_provider("")
-    except ocr.ProviderUnavailable as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    if not provider:
-        raise HTTPException(status_code=409, detail="未配置 GEOBANK_OCR_* 环境变量，无法生成 AI 诊断")
+    if not multimodal.is_configured():
+        raise HTTPException(status_code=409, detail="未配置 GEOBANK_AI_* 环境变量，无法生成 AI 诊断")
 
     weak = [item for item in data["knowledge"] if item["weak"]][:8]
     lines = [
@@ -766,13 +762,10 @@ def assessment_ai(assessment_id: str, payload: dict | None = None) -> dict:
         {"role": "user", "content": "\n".join(lines)},
     ]
     try:
-        if provider == "mock":
-            text = "（模拟诊断）本班在「大气受热过程」上失分集中，建议下节课用大气逆辐射的昼夜对比再讲一遍，并配 3 道同知识点变式题。"
-        else:
-            text = ocr._call_openai(messages, ocr._config())  # noqa: SLF001
-    except ocr.ExtractionFailed as exc:
+        text = multimodal.chat(messages)
+    except (multimodal.AiUnavailable, multimodal.AiRequestFailed) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
-    return {"provider": provider, "text": text.strip()}
+    return {"provider": multimodal.PROVIDER_NAME, "text": text.strip()}
 
 
 @router.post("/assessments/{assessment_id}/practice", tags=["assessment"])

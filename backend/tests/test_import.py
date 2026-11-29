@@ -1,4 +1,4 @@
-"""导入通道测试：JSONL、zip 打包、OCR（mock）。"""
+"""导入通道测试：JSONL、zip 打包、多模态 AI 拆题。"""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def _record(content: str, **overrides) -> dict:
         "options": [{"label": "A", "content": "甲"}, {"label": "B", "content": "乙"}],
         "answer": "A",
         "difficulty": 2,
-        "question_type": "单选",
+        "question_type": "单项选择",
         "knowledge_points": [["自然地理", "地球上的大气", "大气的受热过程"]],
         "source": "批量导入",
     }
@@ -56,7 +56,7 @@ def test_jsonl_invalid_record_reported(client) -> None:
 def test_zip_import_with_image(client) -> None:
     record = _record(
         "zip 读图题：判断甲地地形（  ）",
-        question_type="读图题",
+        question_type="综合题",
         knowledge_points=[["地理工具与地理实践", "地图", "等高线地形图"]],
         images=[{"file": "images/q1.png", "role": "地图", "caption": "图1 等高线"}],
     )
@@ -97,36 +97,49 @@ def test_zip_without_manifest_rejected(client) -> None:
     assert response.status_code == 400
 
 
-def test_ocr_mock_pipeline(client) -> None:
-    response = client.post(
-        "/api/ocr/extract",
-        files={"file": ("题目截图.png", PNG_BYTES, "image/png")},
-        data={"provider": "mock"},
+def _configure_ai(monkeypatch) -> None:
+    monkeypatch.setenv("GEOBANK_AI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("GEOBANK_AI_API_KEY", "test-key")
+    monkeypatch.setenv("GEOBANK_AI_MODEL", "test-vl")
+
+
+def test_multimodal_import_pipeline(client, monkeypatch) -> None:
+    from app import multimodal
+    from conftest import question_payload
+
+    _configure_ai(monkeypatch)
+    monkeypatch.setattr(
+        multimodal, "chat",
+        lambda messages: json.dumps([question_payload()], ensure_ascii=False),
     )
-    assert response.status_code == 200
+    response = client.post(
+        "/api/multimodal/extract",
+        files={"file": ("题目截图.png", PNG_BYTES, "image/png")},
+    )
+    assert response.status_code == 200, response.text
     data = response.json()
-    assert data["provider"] == "mock"
+    assert data["provider"] == "multimodal"
     assert data["counts"]["extracted"] == 1
     assert data["counts"]["imported"] == 1
     batch = client.get("/api/imports").json()["items"][0]
-    assert batch["kind"] == "ocr" and batch["filename"] == "题目截图.png"
+    assert batch["kind"] == "multimodal" and batch["filename"] == "题目截图.png"
     assert batch["asset_id"], "原始材料应存为 asset 便于回溯"
 
 
-def test_ocr_provider_missing_returns_409(client) -> None:
+def test_multimodal_missing_config_returns_409(client) -> None:
     response = client.post(
-        "/api/ocr/extract",
+        "/api/multimodal/extract",
         files={"file": ("题目.png", PNG_BYTES, "image/png")},
     )
     assert response.status_code == 409
-    assert "GEOBANK_OCR" in response.json()["detail"]
+    assert "GEOBANK_AI" in response.json()["detail"]
 
 
-def test_ocr_unsupported_file_returns_400(client) -> None:
+def test_multimodal_unsupported_file_returns_400(client, monkeypatch) -> None:
+    _configure_ai(monkeypatch)
     response = client.post(
-        "/api/ocr/extract",
+        "/api/multimodal/extract",
         files={"file": ("virus.exe", b"MZ\x90\x00", "application/octet-stream")},
-        data={"provider": "mock"},
     )
     assert response.status_code == 400
 

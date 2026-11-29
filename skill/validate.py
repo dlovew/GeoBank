@@ -28,10 +28,16 @@ from pathlib import Path
 
 CONTRACT_VERSION = "1.0.0"
 SKILL_DIR = Path(__file__).resolve().parent
-DEFAULT_SCHEMA_PATH = SKILL_DIR.parent / "schemas" / "question.schema.json"
+# 便携模式：优先找 skill 同级的 schema.json（适合独立分发给 Agent）；
+# 仓库内运行时退回到 ../schemas/question.schema.json。
+_SCHEMA_CANDIDATES = [
+    SKILL_DIR / "schema.json",
+    SKILL_DIR.parent / "schemas" / "question.schema.json",
+]
+DEFAULT_SCHEMA_PATH = next((p for p in _SCHEMA_CANDIDATES if p.is_file()), _SCHEMA_CANDIDATES[-1])
 DEFAULT_KNOWLEDGE_PATH = SKILL_DIR.parent / "data" / "knowledge" / "geography.json"
 
-CHOICE_TYPES = {"单选", "多选"}
+CHOICE_TYPES = {"单项选择"}
 MAP_LIKE_ROLES = {"地图", "示意图", "图表"}
 PLACEHOLDER_ANSWERS = {"略", "见解析", "略见解析", "同上", "无"}
 ANSWER_SEPARATOR = re.compile(r"[\s,，、;；/]+")
@@ -244,16 +250,8 @@ def check_semantics(
             errors.append(("/answer", "选择题答案为空"))
         elif not set(letters) <= set(labels):
             errors.append(("/answer", f"答案 {answer!r} 不在选项 {labels} 中"))
-        elif qtype == "单选" and len(letters) != 1:
-            errors.append(("/answer", f"单选答案必须是单个选项字母，当前 {answer!r}"))
-        elif qtype == "多选" and len(letters) < 2:
-            errors.append(("/answer", f"多选答案至少两个选项字母，当前 {answer!r}"))
-
-    if qtype == "读图题":
-        if images and not any(img.get("role") in MAP_LIKE_ROLES for img in images if isinstance(img, dict)):
-            warnings.append(("/images", "读图题未包含 地图/示意图/图表 类图像，请确认 role 填写是否正确"))
-        if images and not any(img.get("caption") for img in images if isinstance(img, dict)):
-            warnings.append(("/images", "读图题建议为至少一张图像填写 caption（图题/图注）"))
+        elif qtype == "单项选择" and len(letters) != 1:
+            errors.append(("/answer", f"单项选择答案必须是单个选项字母，当前 {answer!r}"))
 
     for index, image in enumerate(images):
         if not isinstance(image, dict):

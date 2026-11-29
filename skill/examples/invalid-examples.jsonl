@@ -1,3 +1,3 @@
-{"client_ref":"bad1","content":"简","question_type":"读图题","difficulty":6,"knowledge_points":[["自然地理"]],"answer":"A"}
-{"client_ref":"bad2","content":"下列气候类型中，全年高温多雨的是（  ）","question_type":"单选","difficulty":2,"options":[{"label":"A","content":"热带雨林气候"},{"label":"A","content":"热带季风气候"},{"label":"B","content":"地中海气候"}],"answer":"D","knowledge_points":[["自然地理","大气","气候类型"]]}
-{"client_ref":"bad3","content":"某地 7 月盛行西南风，1 月盛行东北风，该地最可能位于（  ）","question_type":"单选","difficulty":3,"options":[{"label":"A","content":"南亚"},{"label":"B","content":"西欧"}],"answer":"A","knowledge_points":[["自然地理","大气","季风环流"]],"status":"draft","id":"123e4567-e89b-12d3-a456-426614174000"}
+{"client_ref":"bad1","content":"简","question_type":"综合题","difficulty":6,"knowledge_points":[["自然地理"]],"answer":"A"}
+{"client_ref":"bad2","content":"下列气候类型中，全年高温多雨的是（  ）","question_type":"单项选择","difficulty":2,"options":[{"label":"A","content":"热带雨林气候"},{"label":"A","content":"热带季风气候"},{"label":"B","content":"地中海气候"}],"answer":"D","knowledge_points":[["自然地理","大气","气候类型"]]}
+{"client_ref":"bad3","content":"某地 7 月盛行西南风，1 月盛行东北风，该地最可能位于（  ）","question_type":"单项选择","difficulty":3,"options":[{"label":"A","content":"南亚"},{"label":"B","content":"西欧"}],"answer":"A","knowledge_points":[["自然地理","大气","季风环流"]],"status":"draft","id":"123e4567-e89b-12d3-a456-426614174000"}

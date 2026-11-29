@@ -14,10 +14,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import db, security
 from .api import router
 from .catalog import catalog
 from .config import APP_VERSION, CONTRACT_VERSION, settings
@@ -53,8 +53,9 @@ class ContractState:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    security.check_startup_storage(settings.data_dir)
     settings.asset_dir.mkdir(parents=True, exist_ok=True)
+    security.log_access_mode()
     ContractState.load()
     catalog.load()
     version = db.init_db()
@@ -81,16 +82,38 @@ app = FastAPI(
 )
 
 app.include_router(router)
+app.middleware("http")(security.access_middleware)
 
 if settings.static_dir.is_dir():
     app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
+
+
+def _asset_version(name: str) -> str:
+    """按文件 mtime 注入版本参数，避免 NAS 上升级后浏览器继续使用旧前端。"""
+    path = settings.static_dir / name
+    try:
+        return str(int(path.stat().st_mtime))
+    except OSError:
+        return "0"
 
 
 @app.get("/", include_in_schema=False)
 def index():
     page = settings.static_dir / "index.html"
     if page.is_file():
-        return FileResponse(page, media_type="text/html")
+        html = page.read_text(encoding="utf-8")
+        runtime = (
+            "<script>window.GEOBANK_AUTH_REQUIRED="
+            + ("true" if security.auth_enabled() else "false")
+            + ";</script>"
+        )
+        html = html.replace("<!--GEOBANK_RUNTIME-->", runtime)
+        html = html.replace("/static/app.css", f"/static/app.css?v={_asset_version('app.css')}")
+        html = html.replace("/static/app.js", f"/static/app.js?v={_asset_version('app.js')}")
+        return HTMLResponse(
+            html,
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
     return JSONResponse(
         {
             "name": "GeoBank",
@@ -118,16 +141,9 @@ def health(request: Request) -> JSONResponse:
         "app": "geobank",
         "version": APP_VERSION,
         "contract_version": CONTRACT_VERSION,
-        "schema": {
-            "path": str(settings.schema_path),
-            "sha256": ContractState.sha256,
-            "error": ContractState.error,
-        },
-        "paths": {
-            "data_dir": str(settings.data_dir),
-            "asset_dir": str(settings.asset_dir),
-            "catalog_dir": str(settings.catalog_dir),
-        },
+        # 健康检查无需认证，不能泄露容器内绝对路径、契约错误串等内部信息
+        "schema": {"sha256": ContractState.sha256},
+        "auth_required": security.auth_enabled(),
         "checks": checks,
         "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "request_id": request.headers.get("x-request-id", ""),

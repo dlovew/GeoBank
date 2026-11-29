@@ -7,8 +7,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from .config import settings
@@ -210,25 +212,75 @@ def session():
         connection.close()
 
 
+# 升级前必须确认这些核心表的列还在，避免"版本号对但结构损坏"仍继续运行
+REQUIRED_COLUMNS = {
+    "questions": {"id", "content", "answer", "difficulty", "question_type", "status", "content_hash"},
+    "assets": {"id", "sha256", "stored_path", "media_type"},
+    "practices": {"id", "created_at"},
+    "assessments": {"id", "practice_id", "item_count"},
+}
+
+
+def create_pre_migration_backup(current: int) -> Path | None:
+    """真正执行迁移之前，用 sqlite backup API 留一份可回滚的完整快照。"""
+    if not db_path().is_file():
+        return None
+    backup_dir = settings.data_dir / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    target = backup_dir / f"pre-migration-v{current}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    source = sqlite3.connect(f"file:{db_path()}?mode=ro", uri=True)
+    destination = sqlite3.connect(target)
+    try:
+        source.backup(destination)
+        if destination.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise RuntimeError(f"迁移前快照完整性校验失败：{target}")
+    finally:
+        source.close()
+        destination.close()
+    try:
+        os.chmod(target, 0o600)
+    except OSError:
+        pass
+    log.info("迁移前快照已保存：%s", target)
+    return target
+
+
+def validate_schema(connection: sqlite3.Connection) -> None:
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for table, required in REQUIRED_COLUMNS.items():
+        if table not in tables:
+            raise RuntimeError(f"数据库缺少必要表 {table}，请从备份恢复后再启动")
+        actual = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+        missing = required - actual
+        if missing:
+            raise RuntimeError(f"数据库表 {table} 缺少列 {sorted(missing)}，请从备份恢复后再启动")
+
+
 def init_db() -> int:
     """建表并返回当前 schema 版本。
 
     BASE_SQL 全部是 `CREATE ... IF NOT EXISTS`，因此新增表天然幂等，老库启动即补齐；
     `MIGRATIONS` 只留给"改列/改约束/搬数据"这类真正需要按版本执行的动作。
+    迁移前留快照；未来版本库拒绝启动；最终做结构校验后才写版本号。
     """
     with session() as connection:
-        connection.executescript(BASE_SQL)
         current = int(connection.execute("PRAGMA user_version").fetchone()[0])
-        for version in sorted(MIGRATIONS):
-            if current < version:
+        if current > SCHEMA_VERSION:
+            raise RuntimeError(
+                f"数据库版本 v{current} 高于程序支持的 v{SCHEMA_VERSION}；请升级程序，不要用旧程序覆盖新库"
+            )
+        pending = [version for version in sorted(MIGRATIONS) if current < version <= SCHEMA_VERSION]
+        if pending:
+            create_pre_migration_backup(current)
+            for version in pending:
                 for statement in MIGRATIONS[version]:
                     connection.execute(statement)
                 log.info("迁移到 schema v%s", version)
                 current = version
-        if current < SCHEMA_VERSION:
-            current = SCHEMA_VERSION
-        connection.execute(f"PRAGMA user_version={int(current)}")
-        return current
+        connection.executescript(BASE_SQL)
+        validate_schema(connection)
+        connection.execute(f"PRAGMA user_version={int(SCHEMA_VERSION)}")
+        return SCHEMA_VERSION
 
 
 def stats() -> dict:

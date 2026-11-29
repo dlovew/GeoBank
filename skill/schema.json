@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geobank.local/schemas/question.schema.json",
+  "title": "GeoBank Question Schema",
+  "description": "GeoBank 题目契约 v1.0.0。根节点是服务端完整记录 QuestionRecord（含 id/status/时间戳）。本地 skill 与导入端只使用 #/$defs/QuestionInput，该子 schema 不含任何服务端字段。字段名一旦冻结不得改名，扩展走 schema_version 迁移。",
+  "$ref": "#/$defs/QuestionRecord",
+  "$defs": {
+    "SchemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "本记录遵循的契约版本，当前为 1.0.0"
+    },
+    "Uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "QuestionType": {
+      "type": "string",
+      "enum": ["单项选择", "综合题"],
+      "description": "题型。单项选择必须带选项且答案为单个字母；综合题涵盖多选、填空、简答、材料分析、读图等非单项选择题"
+    },
+    "Difficulty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "description": "难度系数，整数 1-5：1 极易，5 极难。保持整数以便阶段 4 按难度配额抽样"
+    },
+    "KnowledgePath": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "pattern": "\\S"
+      },
+      "description": "单条知识点路径，从粗到细，如 [\"自然地理\",\"大气\",\"气候类型\"]"
+    },
+    "KnowledgePoints": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": { "$ref": "#/$defs/KnowledgePath" },
+      "description": "知识点路径数组。一道题可挂多条路径（如大气 + 区域地理），每条路径内部自带层级"
+    },
+    "Option": {
+      "type": "object",
+      "required": ["label", "content"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "pattern": "^[A-Z]$",
+          "description": "选项字母，单选/多选靠它和 answer 对齐"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "ImageRole": {
+      "type": "string",
+      "enum": ["地图", "示意图", "图表", "实景"],
+      "description": "图像在教学中的作用：地图（含等高线/政区/气候分布）、示意图（剖面/原理图解）、图表（统计图/数据表图）、实景（照片）"
+    },
+    "PixelPoint": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "description": "图像内归一化坐标，左上角为 (0,0)，右下角为 (1,1)"
+    },
+    "SpatialPoint": {
+      "type": "object",
+      "required": ["label"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "\\S" },
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+        "pixel": { "$ref": "#/$defs/PixelPoint" }
+      },
+      "description": "图上标注点。lat/lon 用于真实地理坐标，pixel 用于在图上的位置；二者可只给其一"
+    },
+    "BBox": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "prefixItems": [
+        { "type": "number", "minimum": -180, "maximum": 180 },
+        { "type": "number", "minimum": -90, "maximum": 90 },
+        { "type": "number", "minimum": -180, "maximum": 180 },
+        { "type": "number", "minimum": -90, "maximum": 90 }
+      ],
+      "items": false,
+      "description": "经纬度包围盒 [minLon, minLat, maxLon, maxLat]"
+    },
+    "SpatialMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "空间元数据（阶段 0 只做结构化存储与检索，不做空间推理）。已知字段如下，厂商或后续阶段字段统一用 x- 前缀扩展，不修改 v1 字段名",
+      "properties": {
+        "regions": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "\\S" },
+          "description": "图中涉及的区域标签，如 长江中下游平原、云贵高原"
+        },
+        "points": {
+          "type": "array",
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/SpatialPoint" }
+        },
+        "bbox": { "$ref": "#/$defs/BBox" },
+        "direction": {
+          "type": "string",
+          "enum": ["北", "东北", "东", "东南", "南", "西南", "西", "西北"],
+          "description": "题目考查的方位关系（如 图中甲位于乙的东北方）"
+        },
+        "scale": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "比例尺原文，如 1:50000 或 图上1厘米代表实地距离5千米"
+        },
+        "elevation_m": {
+          "type": "number",
+          "description": "关键高程（米），如等高线题中的山顶海拔"
+        },
+        "projection": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "投影/图种，预留字段"
+        },
+        "coordinate_system": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "坐标系说明，如 WGS84、GCJ02；图像坐标请用 points[].pixel 表达"
+        }
+      },
+      "patternProperties": {
+        "^x-[a-z0-9_]+$": true
+      }
+    },
+    "ImageRef": {
+      "type": "object",
+      "required": ["role"],
+      "additionalProperties": false,
+      "description": "图像引用。导入端用 file 指向导入包内文件，服务端入库后回填 asset_id",
+      "properties": {
+        "asset_id": {
+          "allOf": [{ "$ref": "#/$defs/Uuid" }],
+          "description": "服务端发放的图像资产 ID；与 file 必须二选一"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "not": {
+            "anyOf": [
+              { "pattern": "^/" },
+              { "pattern": "^[A-Za-z]:" },
+              { "pattern": "\\\\" },
+              { "pattern": "(^|/)\\.\\.(/|$)" }
+            ]
+          },
+          "description": "导入包内的相对路径，如 images/q1-contour.png。禁止绝对路径、盘符、反斜杠与 .. 上跳"
+        },
+        "role": { "$ref": "#/$defs/ImageRole" },
+        "caption": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "图题/图注，如 图1 某区域等高线地形图（单位：米）"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "同一题内的展示顺序，从 1 开始"
+        },
+        "sha256": {
+          "allOf": [{ "$ref": "#/$defs/Sha256" }],
+          "description": "图片文件哈希，用于跨批次去重与断点续传；skill 无法计算时可省略"
+        },
+        "spatial_meta": { "$ref": "#/$defs/SpatialMeta" }
+      },
+      "oneOf": [
+        { "required": ["asset_id"] },
+        { "required": ["file"] }
+      ]
+    },
+    "Images": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/ImageRef" }
+    },
+    "SourceKind": {
+      "type": "string",
+      "enum": ["手动录入", "skill导入", "批量导入"],
+      "description": "题目进入系统的入口"
+    },
+    "Status": {
+      "type": "string",
+      "enum": ["draft", "reviewed", "published", "archived"],
+      "description": "工作流状态。导入一律落 draft，经审核后才可能 published"
+    },
+    "TypeRules": {
+      "description": "题型与结构的一致性约束，输入/记录两侧共用",
+      "allOf": [
+        {
+          "if": {
+            "required": ["question_type"],
+            "properties": { "question_type": { "const": "单项选择" } }
+          },
+          "then": {
+            "required": ["options"],
+            "properties": { "options": { "minItems": 2, "maxItems": 10 } }
+          }
+        }
+      ]
+    },
+    "QuestionInput": {
+      "title": "GeoBank 导入记录（客户端）",
+      "description": "skill 输出与直接上传解析结果使用的契约。不含 id / status / created_at / updated_at / content_hash，这些由服务端补全",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content", "question_type", "difficulty", "knowledge_points", "answer"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/SchemaVersion" },
+        "client_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_.-]+$",
+          "description": "批次内临时引用名（如 q1），仅用于报错定位与图片分组，入库后丢弃"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20000,
+          "pattern": "\\S",
+          "description": "题干，Markdown + 行内 LaTeX（$...$）"
+        },
+        "options": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/Option" }
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "pattern": "\\S",
+          "description": "答案。选择题写选项字母（单选 A，多选 AC），其他题型写答案文本；材料未给答案时写明确说明而不是编造"
+        },
+        "analysis": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "解析，可选但优质题应提供"
+        },
+        "difficulty": { "$ref": "#/$defs/Difficulty" },
+        "question_type": { "$ref": "#/$defs/QuestionType" },
+        "knowledge_points": { "$ref": "#/$defs/KnowledgePoints" },
+        "images": { "$ref": "#/$defs/Images" },
+        "source": { "$ref": "#/$defs/SourceKind" },
+        "source_ref": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "原始出处，如 试卷文件名、教辅页码、URL"
+        }
+      },
+      "allOf": [{ "$ref": "#/$defs/TypeRules" }]
+    },
+    "QuestionRecord": {
+      "title": "GeoBank 题目记录（服务端）",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "schema_version",
+        "content",
+        "answer",
+        "difficulty",
+        "question_type",
+        "knowledge_points",
+        "images",
+        "source",
+        "status",
+        "content_hash",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/Uuid" },
+        "schema_version": { "$ref": "#/$defs/SchemaVersion" },
+        "content": { "$ref": "#/$defs/QuestionInput/properties/content" },
+        "options": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/Option" }
+        },
+        "answer": { "$ref": "#/$defs/QuestionInput/properties/answer" },
+        "analysis": { "$ref": "#/$defs/QuestionInput/properties/analysis" },
+        "difficulty": { "$ref": "#/$defs/Difficulty" },
+        "question_type": { "$ref": "#/$defs/QuestionType" },
+        "knowledge_points": { "$ref": "#/$defs/KnowledgePoints" },
+        "images": { "$ref": "#/$defs/Images" },
+        "source": { "$ref": "#/$defs/SourceKind" },
+        "source_ref": { "$ref": "#/$defs/QuestionInput/properties/source_ref" },
+        "status": { "$ref": "#/$defs/Status" },
+        "content_hash": {
+          "allOf": [{ "$ref": "#/$defs/Sha256" }],
+          "description": "对 content/options/answer 归一化后的哈希，用于去重；算法见 skill/validate.py:content_hash"
+        },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "allOf": [{ "$ref": "#/$defs/TypeRules" }]
+    }
+  }
+}

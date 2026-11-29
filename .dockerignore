@@ -21,5 +21,4 @@ data/backups
 .env.*
 README.md
 STATE.md
-start.bat
 *.log

@@ -120,8 +120,13 @@ def test_unknown_practice_returns_404(client) -> None:
     assert response.status_code == 404
 
 
-def test_ai_mock_text_mentions_weak_point(client, saved_practice, monkeypatch) -> None:
-    monkeypatch.setenv("GEOBANK_OCR_PROVIDER", "mock")
+def test_ai_text_mentions_weak_point(client, saved_practice, monkeypatch) -> None:
+    from app import multimodal
+
+    monkeypatch.setenv("GEOBANK_AI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("GEOBANK_AI_API_KEY", "test-key")
+    monkeypatch.setenv("GEOBANK_AI_MODEL", "test-vl")
+    monkeypatch.setattr(multimodal, "chat", lambda messages: "本班薄弱点是大气受热过程，建议补讲。")
     assessment = _upload(client, saved_practice["id"], _csv_for(saved_practice, {"nature.atmos.heating"})).json()
     text = client.post(f"/api/assessments/{assessment['id']}/analysis/ai").json()["text"]
     assert "大气受热过程" in text
@@ -141,13 +146,18 @@ def test_weakness_practice_generation(client, saved_practice) -> None:
     assert record["generation"]["excluded_question_ids"], "已掌握的第 3 题应被排除"
 
 
-def test_ai_analysis_with_mock_provider(client, saved_practice, monkeypatch) -> None:
-    monkeypatch.setenv("GEOBANK_OCR_PROVIDER", "mock")
+def test_ai_analysis_with_configured_api(client, saved_practice, monkeypatch) -> None:
+    from app import multimodal
+
+    monkeypatch.setenv("GEOBANK_AI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("GEOBANK_AI_API_KEY", "test-key")
+    monkeypatch.setenv("GEOBANK_AI_MODEL", "test-vl")
+    monkeypatch.setattr(multimodal, "chat", lambda messages: "薄弱点：大气受热过程。")
     assessment = _upload(client, saved_practice["id"], _csv_for(saved_practice, {"nature.atmos.heating"})).json()
     response = client.post(f"/api/assessments/{assessment['id']}/analysis/ai")
     assert response.status_code == 200
     data = response.json()
-    assert data["provider"] == "mock"
+    assert data["provider"] == "multimodal"
     assert "大气受热过程" in data["text"]
 
 

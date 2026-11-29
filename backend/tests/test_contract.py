@@ -39,18 +39,19 @@ def test_invalid_file_is_rejected() -> None:
     assert errors, "不合格样例应该被 schema 拦下"
 
 
-def test_missing_images_for_map_question() -> None:
+def test_question_type_enum_has_only_two_values() -> None:
     validator = _validator()
     record = {
-        "content": "读图，判断甲地地形类型（  ）",
-        "options": [{"label": "A", "content": "山地"}, {"label": "B", "content": "盆地"}],
+        "content": "测试题干内容足够长（  ）",
+        "options": [{"label": "A", "content": "甲"}, {"label": "B", "content": "乙"}],
         "answer": "A",
-        "difficulty": 3,
+        "difficulty": 2,
         "question_type": "读图题",
         "knowledge_points": [["自然地理", "地貌"]],
     }
     messages = [error.message for error in validator.iter_errors(record)]
-    assert any("images" in message for message in messages)
+    assert any("not one of" in msg for msg in messages), \
+        f"已废弃的题型「读图题」应被 schema 拒绝，实际错误：{messages}"
 
 
 def test_server_only_fields_rejected() -> None:
@@ -60,7 +61,7 @@ def test_server_only_fields_rejected() -> None:
         "options": [{"label": "A", "content": "甲"}, {"label": "B", "content": "乙"}],
         "answer": "A",
         "difficulty": 2,
-        "question_type": "单选",
+        "question_type": "单项选择",
         "knowledge_points": [["自然地理", "地貌"]],
         "status": "published",
     }
@@ -89,7 +90,7 @@ def test_single_choice_answer_must_match_options() -> None:
         "options": [{"label": "A", "content": "甲"}, {"label": "B", "content": "乙"}],
         "answer": "D",
         "difficulty": 2,
-        "question_type": "单选",
+        "question_type": "单项选择",
         "knowledge_points": [["自然地理", "地貌"]],
     }
     errors, _warnings = validate.check_semantics(record, "import", None, False, None)
@@ -97,14 +98,7 @@ def test_single_choice_answer_must_match_options() -> None:
     assert "不在选项" in errors[0][1]
 
 
-def test_knowledge_warning_for_unknown_path(tmp_path) -> None:
-    index = validate.load_knowledge_index(validate.DEFAULT_KNOWLEDGE_PATH)
-    assert index is not None
-    warnings = validate.check_knowledge([["自然地理", "大气", "气候类型"]], index)
-    assert warnings and "不在词表" in warnings[0][1]
-
-
-def test_multiple_choice_requires_two_letters() -> None:
+def test_single_choice_requires_exactly_one_letter() -> None:
     record = {
         "content": "测试题干内容足够长（  ）",
         "options": [
@@ -112,10 +106,17 @@ def test_multiple_choice_requires_two_letters() -> None:
             {"label": "B", "content": "乙"},
             {"label": "C", "content": "丙"},
         ],
-        "answer": "A",
+        "answer": "AB",
         "difficulty": 2,
-        "question_type": "多选",
+        "question_type": "单项选择",
         "knowledge_points": [["自然地理", "地貌"]],
     }
     errors, _warnings = validate.check_semantics(record, "import", None, False, None)
-    assert errors and "多选" in errors[0][1]
+    assert errors and "单项选择" in errors[0][1]
+
+
+def test_knowledge_warning_for_unknown_path(tmp_path) -> None:
+    index = validate.load_knowledge_index(validate.DEFAULT_KNOWLEDGE_PATH)
+    assert index is not None
+    warnings = validate.check_knowledge([["自然地理", "大气", "气候类型"]], index)
+    assert warnings and "不在词表" in warnings[0][1]

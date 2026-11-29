@@ -16,8 +16,9 @@
 ### Docker（推荐）
 
 ```sh
-# 从 GHCR 拉取（私有仓库需先 docker login，见 docs/DEPLOY.md）
-docker pull ghcr.io/<owner>/<repo>:latest
+# 私有镜像需先登录（PAT 勾 read:packages），再拉取
+echo "<你的PAT>" | docker login ghcr.io -u dlovew --password-stdin
+docker pull ghcr.io/dlovew/geobank:latest
 docker compose up -d
 ```
 

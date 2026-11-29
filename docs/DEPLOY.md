@@ -90,22 +90,24 @@ GEOBANK_IMAGE=geobank:0.8.0 docker compose up -d
 仓库自带 `.github/workflows/docker.yml`：推送到 `main` 或打 `v*` 标签时，自动构建 **amd64 + arm64** 并推送到 GHCR。
 
 ```text
-ghcr.io/<owner>/<repo>:latest      # 默认分支
-ghcr.io/<owner>/<repo>:0.9.0       # 取自 backend/app/config.py 的 APP_VERSION
-ghcr.io/<owner>/<repo>:sha-abc1234 # 每次提交
+ghcr.io/dlovew/geobank:latest       # 默认分支最新
+ghcr.io/dlovew/geobank:0.9.0        # 取自 backend/app/config.py 的 APP_VERSION
+ghcr.io/dlovew/geobank:sha-172412e  # 每次提交
 ```
+
+镜像只构建 `linux/amd64`（NAS 若为 arm64 需要在 workflow 里加回 `linux/arm64`）。
 
 私有仓库的镜像默认也是私有，NAS 上需要先登录（密码用 PAT，勾 `read:packages`）：
 
 ```sh
-echo "你的PAT" | docker login ghcr.io -u <GitHub用户名> --password-stdin
-docker pull ghcr.io/<owner>/<repo>:latest
+echo "你的PAT" | docker login ghcr.io -u dlovew --password-stdin
+docker pull ghcr.io/dlovew/geobank:latest
 ```
 
 NAS 上不用改 `docker-compose.yml`，在 `.env` 里指定镜像即可（compose 的 `image:` 已经是变量）：
 
 ```dotenv
-GEOBANK_IMAGE=ghcr.io/<owner>/<repo>:0.9.0
+GEOBANK_IMAGE=ghcr.io/dlovew/geobank:0.9.0
 ```
 
 `docker compose pull` 会拉取它；本机没有该镜像时 `build:` 段才会触发构建，所以 NAS 上不会重新编译。

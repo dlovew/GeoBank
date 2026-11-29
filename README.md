@@ -14,15 +14,45 @@
 
 ## 快速开始
 
+创建一个目录，放入以下两个文件，然后启动：
+
 ```sh
-git clone https://github.com/dlovew/GeoBank.git && cd GeoBank
-cp .env.example .env
+mkdir geobank && cd geobank
+```
+
+**`docker-compose.yml`**
+
+```yaml
+services:
+  geobank:
+    image: ghcr.io/dlovew/geobank:latest
+    container_name: geobank
+    restart: unless-stopped
+    ports:
+      - '38888:8000'
+    volumes:
+      - './data:/data'
+    environment:
+      - 'TZ=Asia/Shanghai'
+      - 'PUID=1000'
+      - 'PGID=1000'
+      # 远程访问时取消注释并填入口令（openssl rand -hex 24 生成）
+      # - 'GEOBANK_ACCESS_TOKEN=你的口令'
+      # 多模态 AI 导入（可选，三项都填才能启用）
+      # - 'GEOBANK_AI_BASE_URL='
+      # - 'GEOBANK_AI_API_KEY='
+      # - 'GEOBANK_AI_MODEL='
+```
+
+启动：
+
+```sh
 docker compose up -d
 ```
 
-打开 `http://localhost:38888/` 即可使用。数据落在 `./data`。
+打开 `http://localhost:38888/`。数据落在 `./data`。
 
-**从外网访问**：编辑 `.env`，设置 `GEOBANK_BIND_IP=0.0.0.0` 和 `GEOBANK_ACCESS_TOKEN`（用 `openssl rand -hex 24` 生成），然后 `docker compose up -d` 重建。
+**远程访问**：在 `environment` 里加 `GEOBANK_ACCESS_TOKEN` 和端口映射改为 `'0.0.0.0:38888:8000'`，然后 `docker compose up -d` 重建。
 
 首次启动自动建库并加载教材目录与知识点词表。
 

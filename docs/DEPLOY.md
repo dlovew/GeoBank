@@ -102,13 +102,13 @@ echo "你的PAT" | docker login ghcr.io -u <GitHub用户名> --password-stdin
 docker pull ghcr.io/<owner>/<repo>:latest
 ```
 
-然后把 `docker-compose.yml` 的镜像改成拉取模式（删掉 `build:` 段，或让它保留也不会自动构建）：
+NAS 上不用改 `docker-compose.yml`，在 `.env` 里指定镜像即可（compose 的 `image:` 已经是变量）：
 
-```yaml
-services:
-  geobank:
-    image: ghcr.io/<owner>/<repo>:latest
+```dotenv
+GEOBANK_IMAGE=ghcr.io/<owner>/<repo>:0.9.0
 ```
+
+`docker compose pull` 会拉取它；本机没有该镜像时 `build:` 段才会触发构建，所以 NAS 上不会重新编译。
 
 更新：
 

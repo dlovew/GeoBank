@@ -14,19 +14,17 @@
 
 ## 快速开始
 
-### Docker（推荐）
-
 ```sh
-# 公开镜像，直接拉取
-docker pull ghcr.io/dlovew/geobank:latest
+git clone https://github.com/dlovew/GeoBank.git && cd GeoBank
+cp .env.example .env
 docker compose up -d
 ```
 
-打开 `http://<主机>:38888/`（默认仅本机可访问）。数据全部落在 `./data`。容器内部端口仍为 8000，外部映射端口为 38888。
+打开 `http://localhost:38888/` 即可使用。数据落在 `./data`。
 
-**从外网使用**：在 `.env` 设置 `GEOBANK_ACCESS_TOKEN`（用 `openssl rand -hex 24` 生成）与 `GEOBANK_BIND_IP=0.0.0.0`，重建容器后用 Tailscale IP 访问；或在反向代理层做 HTTPS + 认证并保持只监听本机。详见 `docs/DEPLOY.md` 第六节。
+**从外网访问**：编辑 `.env`，设置 `GEOBANK_BIND_IP=0.0.0.0` 和 `GEOBANK_ACCESS_TOKEN`（用 `openssl rand -hex 24` 生成），然后 `docker compose up -d` 重建。
 
-首次启动会自动建库并加载教材目录与知识点词表。项目只提供 Docker 部署方式，没有 Windows 启动脚本。
+首次启动自动建库并加载教材目录与知识点词表。
 
 ## 目录结构
 

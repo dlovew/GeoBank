@@ -25,9 +25,6 @@ jobs:
           VERSION=$(grep -oP 'APP_VERSION = "\K[0-9]+\.[0-9]+\.[0-9]+' backend/app/config.py)
           echo "value=${VERSION:-0.0.0}" >> "$GITHUB_OUTPUT"
 
-      - name: QEMU（arm64 交叉构建）
-        uses: docker/setup-qemu-action@v3
-
       - name: Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -50,11 +47,11 @@ jobs:
             type=sha,format=short
             type=semver,pattern={{version}}
 
-      - name: 构建并推送（amd64 + arm64）
+      - name: 构建并推送（amd64）
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

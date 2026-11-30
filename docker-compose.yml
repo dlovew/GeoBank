@@ -4,11 +4,10 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        # 国内网络建议在 .env 里设 APT_MIRROR / PIP_INDEX_URL，构建会快很多
-        APT_MIRROR: ${APT_MIRROR:-}
+        # 国内网络建议在 .env 里设 PIP_INDEX_URL，构建会快很多
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
         INSTALL_FONTS: ${INSTALL_FONTS:-1}
-    # 本地构建默认用 geobank:latest；要从 GHCR 拉私有镜像，在 .env 里设置 GEOBANK_IMAGE
+    # 本地构建默认用 geobank:latest；要拉远程镜像，在 .env 里设置 GEOBANK_IMAGE（如 dlovew/geobank:latest）
     image: ${GEOBANK_IMAGE:-geobank:latest}
     container_name: geobank
     restart: unless-stopped

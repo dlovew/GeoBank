@@ -81,7 +81,7 @@ python tools/restore.py --archive <zip> --force
 
 ## 文档
 
-- `docs/DEPLOY.md`：Docker 构建、Docker Hub / GHCR 镜像、NAS 部署、反向代理、备份恢复
+- `docs/DEPLOY.md`：Docker 构建、Docker Hub 镜像、NAS 部署、反向代理、备份恢复
 - `docs/CATALOG.md`：教材目录维护与新增册次流程
 - `skill/SKILL.md`：本地 Agent 批量录入题目的格式契约
 
@@ -96,13 +96,13 @@ pytest
 
 ## CI / 镜像自动构建
 
-镜像通过 GitHub Actions 构建，同时推送到 **Docker Hub**（`dlovew/geobank`）和 **GHCR**（`ghcr.io/dlovew/geobank`）：
+镜像通过 GitHub Actions 构建并推送到 **Docker Hub**（`dlovew/geobank`，公开可匿名拉取）：
 
 - **push main**：每次合并到 main 自动构建，打 `latest` + 短 SHA 标签
 - **push tag `v*`**：推送版本标签（如 `v0.10.0`）触发，额外打 `0.10.0` 版本号标签
 - **workflow_dispatch**：在 Actions 页面手动触发
 
-未配置 Docker Hub 凭据时只推送 GHCR，构建不会失败。
+构建依赖仓库 secret `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN`，缺失时 workflow 会直接报错。
 
 发布新版本只需：
 

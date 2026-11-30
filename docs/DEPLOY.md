@@ -74,29 +74,21 @@ GEOBANK_IMAGE=geobank:0.9.0 docker compose up -d
 
 ### 3.3 GitHub Actions 多架构镜像
 
-推送到 `main` 或推送 `v*` 标签会自动构建 `linux/amd64` + `linux/arm64`，同时推送到 Docker Hub 与 GHCR（含 QEMU 跨架构步骤）：
+推送到 `main` 或推送 `v*` 标签会自动构建 `linux/amd64` + `linux/arm64`，推送到 Docker Hub（含 QEMU 跨架构步骤）：
 
 ```text
-dlovew/geobank:latest                    # Docker Hub，公开可匿名拉取
+dlovew/geobank:latest                    # 公开，可匿名拉取
 dlovew/geobank:0.10.0
-ghcr.io/dlovew/geobank:latest            # GHCR（包可见性需单独设为 Public）
-ghcr.io/dlovew/geobank:sha-<短哈希>
+dlovew/geobank:sha-<短哈希>
 ```
 
-Docker Hub 公开镜像直接拉取，无需登录：
+直接拉取，无需登录：
 
 ```sh
 docker pull dlovew/geobank:latest
 ```
 
 在 `.env` 里设置 `GEOBANK_IMAGE=dlovew/geobank:latest` 后 `docker compose pull && docker compose up -d`。
-
-若 GHCR 包仍是私有，需先登录（PAT 勾 `read:packages`）：
-
-```sh
-echo "<你的PAT>" | docker login ghcr.io -u dlovew --password-stdin
-docker pull ghcr.io/dlovew/geobank:latest
-```
 
 **配置 Docker Hub 推送**：在仓库 Settings → Secrets and variables → Actions 添加两个 secret：
 
@@ -105,7 +97,7 @@ docker pull ghcr.io/dlovew/geobank:latest
 | `DOCKERHUB_USERNAME` | Docker Hub 用户名（如 `dlovew`） |
 | `DOCKERHUB_TOKEN` | Docker Hub Access Token（权限 Read & Write，在 Account Settings → Security 生成） |
 
-未配置这两个 secret 时 workflow 只推 GHCR，不会失败。
+缺少 `DOCKERHUB_TOKEN` 时构建会直接失败并提示补配置，不会产出空镜像。
 
 ## 四、目录与数据卷
 

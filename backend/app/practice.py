@@ -34,7 +34,7 @@ def _load_published() -> list[dict]:
         rows = connection.execute(
             """
             SELECT id, content, answer, analysis, difficulty, question_type, source,
-                   source_ref, content_hash
+                   source_ref, content_hash, group_id, group_order
             FROM questions WHERE status = 'published'
             """
         ).fetchall()
@@ -65,6 +65,24 @@ def _load_published() -> list[dict]:
                     "caption": item["caption"],
                 }
             )
+        groups: dict[str, dict] = {
+            item["id"]: {"material": item["material"], "images": []}
+            for item in connection.execute("SELECT id, material FROM question_groups")
+        }
+        for item in connection.execute(
+            "SELECT group_id, role, asset_id, file_path, caption FROM question_group_images "
+            "ORDER BY group_id, position"
+        ):
+            if item["group_id"] in groups:
+                groups[item["group_id"]]["images"].append(
+                    {
+                        "role": item["role"],
+                        "asset_id": item["asset_id"],
+                        "url": f"/api/assets/{item['asset_id']}" if item["asset_id"] else None,
+                        "file": item["file_path"],
+                        "caption": item["caption"],
+                    }
+                )
     return [
         {
             "id": row["id"],
@@ -79,6 +97,9 @@ def _load_published() -> list[dict]:
             "codes": codes.get(row["id"], []),
             "options": options.get(row["id"], []),
             "images": images.get(row["id"], []),
+            "group_id": row["group_id"],
+            "group_order": row["group_order"],
+            "group": groups.get(row["group_id"]) if row["group_id"] else None,
         }
         for row in rows
     ]
@@ -92,9 +113,44 @@ def _rank_key(seed: str):
     return key
 
 
-def availability(section_code: str | None, knowledge_codes: list[str]) -> dict:
+def _order_by_group(selected: list[dict]) -> list[dict]:
+    """同一材料组的题必须相邻，组内按原卷顺序；组外题保持原有相对顺序。"""
+    if not any(item.get("group_id") for item in selected):
+        return selected
+    index = {item["id"]: position for position, item in enumerate(selected)}
+    emitted: set[str] = set()
+    ordered: list[dict] = []
+    for item in selected:
+        if item["id"] in emitted:
+            continue
+        group_id = item.get("group_id")
+        if not group_id:
+            ordered.append(item)
+            emitted.add(item["id"])
+            continue
+        members = [candidate for candidate in selected if candidate.get("group_id") == group_id]
+        members.sort(
+            key=lambda candidate: (
+                candidate.get("group_order")
+                if candidate.get("group_order") is not None
+                else 10**9,
+                index[candidate["id"]],
+            )
+        )
+        for member in members:
+            if member["id"] not in emitted:
+                ordered.append(member)
+                emitted.add(member["id"])
+    return ordered
+
+
+def availability(
+    section_code: str | None,
+    knowledge_codes: list[str],
+    section_codes: list[str] | None = None,
+) -> dict:
     targets, details = catalog.target_codes(
-        section_code=section_code, knowledge_codes=knowledge_codes
+        section_code=section_code, section_codes=section_codes, knowledge_codes=knowledge_codes
     )
     buckets = Counter()
     total = 0
@@ -117,6 +173,7 @@ def availability(section_code: str | None, knowledge_codes: list[str]) -> dict:
 def generate(
     *,
     section_code: str | None = None,
+    section_codes: list[str] | None = None,
     knowledge_codes: list[str] | None = None,
     count: int = 6,
     difficulty_quota: dict[int, int] | None = None,
@@ -124,16 +181,20 @@ def generate(
     max_per_code: int = 2,
     include_answers: bool = True,
     exclude_ids: list[str] | None = None,
+    whole_groups: bool = False,
 ) -> dict:
     if not 1 <= count <= MAX_COUNT:
         raise ValueError(f"题目数量必须在 1–{MAX_COUNT} 之间")
     targets, details = catalog.target_codes(
-        section_code=section_code, knowledge_codes=knowledge_codes or []
+        section_code=section_code,
+        section_codes=section_codes,
+        knowledge_codes=knowledge_codes or [],
     )
 
     excluded = set(exclude_ids or [])
+    published = _load_published()
     scored: list[dict] = []
-    for question in _load_published():
+    for question in published:
         if question["id"] in excluded:
             continue
         tiers = [catalog.tier(targets, code) for code in question["codes"]]
@@ -197,18 +258,49 @@ def generate(
         pick(remaining, sum(shortfall.values()), enforce_cap=False)
         filled_from_adjacent = len(selected) - before
 
+    group_added = 0
+    if whole_groups:
+        by_group: dict[str, list[dict]] = {}
+        for item in published:
+            if item["id"] in excluded or not item.get("group_id"):
+                continue
+            by_group.setdefault(item["group_id"], []).append(item)
+        selected_ids = {item["id"] for item in selected}
+        for item in list(selected):
+            group_id = item.get("group_id")
+            if not group_id:
+                continue
+            for sibling in by_group.get(group_id, []):
+                if sibling["id"] in selected_ids:
+                    continue
+                selected.append(sibling)
+                selected_ids.add(sibling["id"])
+                group_added += 1
+
     by_difficulty = Counter(item["difficulty"] for item in selected)
+    selected = _order_by_group(selected)
     knowledge_used: dict[str, int] = {}
     for item in selected:
         for code in item["codes"]:
             if code in targets:
                 knowledge_used[code] = knowledge_used.get(code, 0) + 1
 
-    title = "同步练习"
-    if details.get("section"):
-        volume = catalog.volume(details["section"].get("volume_code") or "")
-        section_name = details["section"]["name"]
+    title = "AI 组卷"
+    sections = details.get("sections") or []
+    if len(sections) == 1:
+        volume = catalog.volume(sections[0].get("volume_code") or "")
+        section_name = sections[0]["name"]
         title = f"{volume.label} · {section_name}" if volume else section_name
+    elif len(sections) > 1:
+        volume_codes = {section.get("volume_code") for section in sections}
+        if len(volume_codes) == 1:
+            volume = catalog.volume(next(iter(volume_codes)) or "")
+            names = "、".join(section["name"] for section in sections[:3])
+            if len(sections) > 3:
+                names += f" 等 {len(sections)} 节"
+            title = f"{volume.label} · {names}" if volume else names
+        else:
+            title = f"多节组卷（{len(sections)} 节）"
     elif details.get("knowledge"):
         title = "知识点专项：" + "、".join(item["name"] for item in details["knowledge"])
 
@@ -225,6 +317,10 @@ def generate(
             )
         else:
             warnings.append(f"部分难度题量不足（{detail}），已用相邻难度补齐")
+    if group_added:
+        warnings.append(
+            f"整组抽取：补入同组题目 {group_added} 道，实际生成 {len(selected)} 题"
+        )
 
     questions = []
     for index, item in enumerate(selected, start=1):
@@ -238,6 +334,8 @@ def generate(
             "difficulty": item["difficulty"],
             "source_ref": item["source_ref"],
             "knowledge_codes": item["codes"],
+            "group_id": item.get("group_id"),
+            "group": item.get("group"),
         }
         if include_answers:
             entry["answer"] = item["answer"]
@@ -256,6 +354,7 @@ def generate(
             "by_difficulty": {str(level): by_difficulty.get(level, 0) for level in range(1, 6)},
             "knowledge_coverage": knowledge_used,
             "shortfall": {str(level): value for level, value in shortfall.items()},
+            "group_added": group_added,
         },
         "warnings": warnings,
     }
@@ -285,6 +384,8 @@ def _snapshot(entry: dict) -> dict:
             "source_ref": record.get("source_ref") or "",
             "knowledge_points": record.get("knowledge_points") or [],
             "knowledge_codes": record.get("knowledge_codes") or [],
+            "group_id": entry.get("group_id"),
+            "group": record.get("group"),
         }
     return {
         "question_id": entry.get("id"),
@@ -298,21 +399,35 @@ def _snapshot(entry: dict) -> dict:
         "source_ref": entry.get("source_ref", ""),
         "knowledge_points": [],
         "knowledge_codes": entry.get("knowledge_codes") or [],
+        "group_id": entry.get("group_id"),
+        "group": entry.get("group"),
     }
 
 
 def save(result: dict, title: str | None = None) -> dict:
     """把一次生成结果落库，返回练习记录（含题目快照）。"""
     target = result.get("target") or {}
-    section = target.get("section") or {}
+    sections = target.get("sections") or ([target["section"]] if target.get("section") else [])
     knowledge = target.get("knowledge") or []
-    if section:
-        unit_code = section.get("unit_code") or ""
-        volume_code = section.get("volume_code") or ""
+    if sections:
+        section = sections[0]
+        section_codes = [item["code"] for item in sections]
+        section_names = [item["name"] for item in sections]
+        same_volume = len({item.get("volume_code") for item in sections}) == 1
+        unit_code = section.get("unit_code") or "" if len(sections) == 1 else ""
+        volume_code = (section.get("volume_code") or "") if same_volume else ""
         volume = catalog.volume(volume_code)
         volume_label = volume.label if volume else ""
+        section_name = (
+            "、".join(section_names[:3]) + f" 等 {len(section_names)} 节"
+            if len(section_names) > 3
+            else "、".join(section_names)
+        )
         target_kind = "section"
     else:
+        section = {}
+        section_codes = []
+        section_name = None
         unit_code = ""
         volume_code = ""
         volume_label = ""
@@ -320,23 +435,24 @@ def save(result: dict, title: str | None = None) -> dict:
 
     practice_id = str(uuid.uuid4())
     created = _now()
-    final_title = (title or result.get("title") or "同步练习").strip() or "同步练习"
+    final_title = (title or result.get("title") or "AI 组卷").strip() or "AI 组卷"
     snapshots = [_snapshot(entry) for entry in result.get("questions", [])]
 
     with db.session() as connection:
         connection.execute(
             """
             INSERT INTO practices (id, title, target_kind, section_code, section_name,
-                                   unit_code, volume_code, volume_label, knowledge_codes,
-                                   seed, quota_json, item_count, created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                   section_codes_json, unit_code, volume_code, volume_label,
+                                   knowledge_codes, seed, quota_json, item_count, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 practice_id,
                 final_title,
                 target_kind,
                 section.get("code"),
-                section.get("name"),
+                section_name,
+                json.dumps(section_codes, ensure_ascii=False),
                 unit_code,
                 volume_code,
                 volume_label,
@@ -373,12 +489,16 @@ def get(practice_id: str) -> dict | None:
                 (practice_id,),
             )
         ]
+    section_codes = json.loads(row["section_codes_json"] or "[]")
+    if not section_codes and row["section_code"]:
+        section_codes = [row["section_code"]]
     return {
         "id": row["id"],
         "title": row["title"],
         "target_kind": row["target_kind"],
         "section_code": row["section_code"],
         "section_name": row["section_name"],
+        "section_codes": section_codes,
         "unit_code": row["unit_code"],
         "volume_code": row["volume_code"],
         "volume_label": row["volume_label"],

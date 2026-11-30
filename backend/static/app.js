@@ -5,12 +5,14 @@ const state = {
   versions: [],
   volume: null,
   sectionCode: null,
+  sectionCodes: new Set(),
   codes: new Set(),
   lastPractice: null,
   leaves: [],           // [{code, path, name}]
   codePath: {},         // code -> [路径段]
   catalog: null,        // {questionTypes:[], difficultyMin, difficultyMax}
-  editor: { id: null, images: [] },
+  editor: { id: null, images: [], group: null },
+  selectedQuestionId: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -95,11 +97,12 @@ function initGate() {
 /* ---------------- 侧栏工作区 ---------------- */
 const WORKSPACE_LABELS = {
   dashboard: "工作台",
-  practice: "同步练习",
-  library: "题库维护",
+  practice: "AI 组卷",
+  library: "题库管理",
   import: "自动导入",
+  exam: "试卷导入",
   analytics: "学情分析",
-  courseware: "课件导学案",
+  courseware: "我的备课",
 };
 
 function activateWorkspace(name) {
@@ -113,22 +116,13 @@ function activateWorkspace(name) {
     button.setAttribute("aria-selected", active ? "true" : "false");
   });
   if ($("crumb")) $("crumb").textContent = WORKSPACE_LABELS[name];
-  const cwGroup = $("sideCwGroup");
-  if (cwGroup) cwGroup.classList.toggle("hidden", name !== "courseware");
   document.documentElement.dataset.activeWorkspace = name;
   try { localStorage.setItem("geobank-workspace", name); } catch (_) { /* 忽略 */ }
 }
 
 function initWorkspaceNav() {
   document.querySelectorAll(".nav-item").forEach((button) => {
-    button.onclick = () => {
-      // 已在课件工作区时，再点入口可收起/展开侧栏里的教材目录
-      if (button.dataset.workspace === "courseware" && button.classList.contains("active")) {
-        const group = $("sideCwGroup");
-        if (group) { group.classList.toggle("hidden"); return; }
-      }
-      activateWorkspace(button.dataset.workspace);
-    };
+    button.onclick = () => activateWorkspace(button.dataset.workspace);
   });
   document.querySelectorAll("[data-go]").forEach((button) => {
     button.onclick = () => activateWorkspace(button.dataset.go);
@@ -202,31 +196,117 @@ function fillVolumes(versionCode) {
 async function loadVolume(code) {
   const volume = await api(`/api/catalog/volumes/${code}`);
   state.volume = volume;
-  $("volumeHint").textContent = `${volume.label}：点选一节`;
+  $("volumeHint").textContent = `${volume.label}：点选节（可多选），或整章全选`;
   const list = $("sectionList");
   list.innerHTML = "";
   volume.units.forEach((unit) => {
-    const title = document.createElement("div");
-    title.className = "unit-title";
-    title.textContent = unit.name;
-    list.appendChild(title);
+    const unitCodes = unit.sections.map((section) => section.code);
+    const head = document.createElement("div");
+    head.className = "unit-title unit-head";
+    head.dataset.unit = unit.code;
+    const label = document.createElement("label");
+    label.className = "unit-check";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.dataset.codes = unitCodes.join(",");
+    box.onchange = () => {
+      if (box.checked) unitCodes.forEach((code) => state.sectionCodes.add(code));
+      else unitCodes.forEach((code) => state.sectionCodes.delete(code));
+      state.mode = "curriculum";
+      syncFocusedSection(unitCodes[unitCodes.length - 1] || null);
+      refreshSectionUI();
+      refreshAvailability();
+    };
+    label.append(box, document.createTextNode(`全选 ${unit.name}`));
+    head.appendChild(label);
+    list.appendChild(head);
+
     unit.sections.forEach((section) => {
       const item = document.createElement("div");
       item.className = "section-item";
       item.dataset.code = section.code;
       const kind = section.kind === "section" ? `p.${section.page ?? "-"}` : (section.kind === "project" ? "研究" : "活动");
-      item.innerHTML = `<span>${escapeHtml(section.name)}</span><span class="kind">${kind}</span>`;
-      item.onclick = () => selectSection(section.code, item);
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.className = "section-check";
+      check.checked = state.sectionCodes.has(section.code);
+      check.onclick = (event) => event.stopPropagation();
+      check.onchange = () => toggleSection(section.code, check.checked);
+      const name = document.createElement("span");
+      name.className = "section-name";
+      name.textContent = section.name;
+      const meta = document.createElement("span");
+      meta.className = "kind";
+      meta.textContent = kind;
+      item.append(check, name, meta);
+      item.classList.toggle("active", check.checked);
+      item.onclick = () => {
+        check.checked = !check.checked;
+        toggleSection(section.code, check.checked);
+      };
       list.appendChild(item);
     });
   });
+  refreshSectionUI();
 }
 
-function selectSection(code, element) {
+function toggleSection(code, checked) {
+  state.mode = "curriculum";
+  if (checked) {
+    state.sectionCodes.add(code);
+    syncFocusedSection(code);
+    syncCoursewareToSection(code).catch(() => {});
+  } else {
+    state.sectionCodes.delete(code);
+    if (state.sectionCode === code) {
+      const remaining = [...state.sectionCodes];
+      state.sectionCode = remaining[remaining.length - 1] || null;
+    }
+  }
+  refreshSectionUI();
+  refreshAvailability();
+}
+
+function syncFocusedSection(preferred) {
+  if (preferred && state.sectionCodes.has(preferred)) state.sectionCode = preferred;
+  if (!state.sectionCode || !state.sectionCodes.has(state.sectionCode)) {
+    const remaining = [...state.sectionCodes];
+    state.sectionCode = remaining[remaining.length - 1] || null;
+  }
+}
+
+function refreshSectionUI() {
+  document.querySelectorAll("#sectionList .section-item").forEach((item) => {
+    const checked = state.sectionCodes.has(item.dataset.code);
+    const box = item.querySelector(".section-check");
+    if (box) box.checked = checked;
+    item.classList.toggle("active", checked);
+  });
+  document.querySelectorAll("#sectionList .unit-head").forEach((head) => {
+    const box = head.querySelector("input[type=checkbox]");
+    if (!box) return;
+    const codes = (box.dataset.codes || "").split(",").filter(Boolean);
+    const picked = codes.filter((code) => state.sectionCodes.has(code)).length;
+    box.checked = codes.length > 0 && picked === codes.length;
+    box.indeterminate = picked > 0 && picked < codes.length;
+  });
+  const count = state.sectionCodes.size;
+  $("sectionSummary").textContent = count ? `已选 ${count} 节` : "未选择教材节";
+  $("clearSectionsBtn").disabled = count === 0;
+}
+
+function clearSections() {
+  state.sectionCodes.clear();
+  state.sectionCode = null;
+  refreshSectionUI();
+  refreshAvailability();
+}
+
+function selectSection(code) {
+  state.sectionCodes = new Set([code]);
   state.sectionCode = code;
   state.mode = "curriculum";
-  document.querySelectorAll(".section-item").forEach((node) => node.classList.remove("active"));
-  element?.classList.add("active");
+  refreshSectionUI();
   refreshAvailability();
   syncCoursewareToSection(code).catch(() => {});
 }
@@ -253,6 +333,33 @@ function indexNodes(nodes, trail) {
   });
 }
 
+function knowledgeLabel(node, path) {
+  const label = document.createElement("label");
+  label.className = node.children && node.children.length ? "knode-label" : "leaf knode-label";
+  label.dataset.text = `${node.name} ${node.code} ${path.join(" ")}`.toLowerCase();
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.value = node.code;
+  box.checked = state.codes.has(node.code);
+  box.onclick = (event) => event.stopPropagation();
+  box.onchange = () => {
+    state.mode = "knowledge";
+    if (box.checked) {
+      state.codes.add(node.code);
+      [...state.codes].forEach((code) => {
+        if (code.startsWith(`${node.code}.`)) state.codes.delete(code);
+      });
+    } else {
+      state.codes.delete(node.code);
+    }
+    paintKnowledgeChecks();
+    renderPicked();
+    refreshAvailability();
+  };
+  label.append(box, document.createTextNode(`${node.name} · ${node.code}`));
+  return label;
+}
+
 function renderNodes(nodes, trail) {
   const fragment = document.createDocumentFragment();
   nodes.forEach((node) => {
@@ -260,31 +367,26 @@ function renderNodes(nodes, trail) {
     if (node.children && node.children.length) {
       const details = document.createElement("details");
       details.open = node.level <= 2;
+      details.dataset.code = node.code;
       const summary = document.createElement("summary");
-      summary.textContent = `${node.name}（${node.code}）`;
-      details.appendChild(summary);
-      details.appendChild(renderNodes(node.children, path));
+      summary.appendChild(knowledgeLabel(node, path));
+      details.append(summary, renderNodes(node.children, path));
       fragment.appendChild(details);
     } else {
-      const label = document.createElement("label");
-      label.className = "leaf";
-      label.dataset.text = `${node.name} ${node.code} ${path.join(" ")}`.toLowerCase();
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.value = node.code;
-      box.onchange = () => {
-        if (box.checked) state.codes.add(node.code);
-        else state.codes.delete(node.code);
-        state.mode = "knowledge";
-        renderPicked();
-        refreshAvailability();
-      };
-      label.appendChild(box);
-      label.appendChild(document.createTextNode(`${node.name} · ${node.code}`));
-      fragment.appendChild(label);
+      fragment.appendChild(knowledgeLabel(node, path));
     }
   });
   return fragment;
+}
+
+function paintKnowledgeChecks() {
+  document.querySelectorAll("#knowledgeTree input[type=checkbox]").forEach((box) => {
+    const code = box.value;
+    const checked = state.codes.has(code);
+    box.checked = checked;
+    box.indeterminate =
+      !checked && [...state.codes].some((item) => item.startsWith(`${code}.`));
+  });
 }
 
 function renderPicked() {
@@ -297,13 +399,12 @@ function renderPicked() {
   state.codes.forEach((code) => {
     const chip = document.createElement("span");
     chip.className = "chip";
-    chip.textContent = code;
+    chip.textContent = (state.codePath[code] || [code]).join(" / ");
     const remove = document.createElement("button");
     remove.textContent = "×";
     remove.onclick = () => {
       state.codes.delete(code);
-      const input = document.querySelector(`#knowledgeTree input[value="${code}"]`);
-      if (input) input.checked = false;
+      paintKnowledgeChecks();
       renderPicked();
       refreshAvailability();
     };
@@ -314,23 +415,27 @@ function renderPicked() {
 
 function filterKnowledge(keyword) {
   const word = keyword.trim().toLowerCase();
-  document.querySelectorAll("#knowledgeTree label.leaf").forEach((label) => {
+  document.querySelectorAll("#knowledgeTree .knode-label").forEach((label) => {
     label.style.display = !word || label.dataset.text.includes(word) ? "" : "none";
   });
   document.querySelectorAll("#knowledgeTree details").forEach((details) => {
-    const visible = [...details.querySelectorAll("label.leaf")].some(
+    const visible = [...details.querySelectorAll(".knode-label")].some(
       (label) => label.style.display !== "none",
     );
     details.style.display = visible ? "" : "none";
-    if (word && visible) details.open = true;
+    if (word && visible) {
+      details.open = true;
+      const self = details.querySelector(":scope > summary .knode-label");
+      if (self) self.style.display = "";
+    }
   });
 }
 
 /* ---------------- 可用题量 / 生成 ---------------- */
 async function refreshAvailability() {
   const params = new URLSearchParams();
-  if (state.mode === "curriculum" && state.sectionCode) {
-    params.set("section_code", state.sectionCode);
+  if (state.mode === "curriculum" && state.sectionCodes.size) {
+    params.set("section_codes", [...state.sectionCodes].join(","));
   } else if (state.mode === "knowledge" && state.codes.size) {
     params.set("knowledge_codes", [...state.codes].join(","));
   } else {
@@ -360,16 +465,17 @@ function buildQuota() {
 }
 
 async function generate() {
-  if (state.mode === "curriculum" && !state.sectionCode) return;
+  if (state.mode === "curriculum" && !state.sectionCodes.size) return;
   if (state.mode === "knowledge" && !state.codes.size) return;
   const body = {
     count: Number($("countInput").value) || 6,
     max_per_code: Number($("maxPerCodeInput").value) || 2,
     seed: $("seedInput").value.trim(),
     include_answers: $("answersInput").checked,
+    whole_groups: $("wholeGroupsInput").checked,
     difficulty_quota: buildQuota(),
   };
-  if (state.mode === "curriculum") body.section_code = state.sectionCode;
+  if (state.mode === "curriculum") body.section_codes = [...state.sectionCodes];
   else body.knowledge_codes = [...state.codes];
   state.lastParams = body;
 
@@ -418,6 +524,33 @@ function questionCard(question) {
     </article>`;
 }
 
+function materialBlock(group) {
+  if (!group || !String(group.material || "").trim()) return "";
+  const images = (group.images || [])
+    .filter((image) => image.url)
+    .map(
+      (image) => `<figure><img src="${image.url}" alt="${escapeHtml(image.caption || image.role)}" />
+        ${image.caption ? `<figcaption>${escapeHtml(image.caption)}</figcaption>` : ""}</figure>`,
+    )
+    .join("");
+  return `<section class="q-material"><span class="m-title">材料</span>${escapeHtml(group.material)}${
+    images ? `<div class="q-images">${images}</div>` : ""
+  }</section>`;
+}
+
+function questionCards(questions) {
+  let lastGroup = null;
+  return questions
+    .map((question) => {
+      let html = "";
+      const groupId = question.group_id || null;
+      if (groupId && groupId !== lastGroup) html += materialBlock(question.group);
+      lastGroup = groupId;
+      return html + questionCard(question);
+    })
+    .join("");
+}
+
 function renderPractice(practice) {
   const parts = [];
   parts.push(
@@ -425,24 +558,27 @@ function renderPractice(practice) {
      <span class="hint">共 ${practice.questions.length} 题 · 候选 ${practice.stats.candidates} · 尚未保存</span></div>`,
   );
   const diff = practice.stats.by_difficulty;
+  const groupAdded = practice.stats.group_added || 0;
   parts.push(
     `<div class="practice-meta">难度分布：${[1, 2, 3, 4, 5]
       .map((level) => `${level} 级 ${diff[String(level)] || 0}`)
-      .join(" · ")}　|　知识点覆盖：${Object.keys(practice.stats.knowledge_coverage).length} 个</div>`,
+      .join(" · ")}　|　知识点覆盖：${Object.keys(practice.stats.knowledge_coverage).length} 个${
+      groupAdded ? `　|　整组补入 ${groupAdded} 题` : ""
+    }</div>`,
   );
   (practice.warnings || []).forEach((warning) => {
     parts.push(`<div class="notice">${escapeHtml(warning)}</div>`);
   });
-  practice.questions.forEach((question) => parts.push(questionCard(question)));
+  parts.push(questionCards(practice.questions));
   $("result").innerHTML = parts.join("");
   $("printBtn").disabled = false;
   $("savePracticeBtn").disabled = practice.questions.length === 0;
 }
 
 function renderSavedPractice(record) {
-  const cards = record.items
-    .map((item, index) => questionCard({ ...item.snapshot, number: index + 1 }))
-    .join("");
+  const cards = questionCards(
+    record.items.map((item, index) => ({ ...item.snapshot, number: index + 1 })),
+  );
   const created = (record.created_at || "").slice(0, 16).replace("T", " ");
   $("result").innerHTML = `
     <div class="practice-head"><h2>${escapeHtml(record.title)}</h2>
@@ -537,24 +673,7 @@ function escapeHtml(text) {
     .replace(/>/g, "&gt;");
 }
 
-/* ---------------- 题库：导入 / 列表 ---------------- */
-async function doImport() {
-  const text = $("importText").value.trim();
-  if (!text) {
-    $("importResult").textContent = "请先粘贴或选择 JSONL 内容";
-    return;
-  }
-  try {
-    const response = await fetch("/api/import", { method: "POST", body: text });
-    const data = await response.json();
-    $("importResult").textContent = JSON.stringify(data, null, 2);
-    loadInfo();
-    loadQuestions();
-  } catch (error) {
-    $("importResult").textContent = `导入失败：${error.message}`;
-  }
-}
-
+/* ---------------- 题库：列表 / 详情 ---------------- */
 async function doBulk(action) {
   const label = action === "approve" ? "审核通过" : "发布";
   try {
@@ -574,12 +693,12 @@ async function doBulk(action) {
 async function doPublishAll() {
   try {
     const data = await api("/api/questions/publish-drafts", { method: "POST" });
-    $("importResult").textContent = `已发布 ${data.published} 题` + (data.failed && data.failed.length ? `，失败 ${data.failed.length}` : "");
+    toast(`已发布 ${data.published} 题` + (data.failed && data.failed.length ? `，失败 ${data.failed.length}` : ""));
     loadInfo();
     loadQuestions();
     refreshAvailability();
   } catch (error) {
-    $("importResult").textContent = `发布失败：${error.message}`;
+    toast(`发布失败：${error.message}`, "error");
   }
 }
 
@@ -671,57 +790,127 @@ async function reviewQuestion(item, action) {
       method: "POST",
       body: JSON.stringify({ action, note }),
     });
-    $("listSummary").textContent = `已${action === "approve" ? "审核通过" : action === "publish" ? "发布" : action === "reject" ? "退回" : action === "restore" ? "恢复" : "归档"} ${item.id.slice(0, 8)}`;
+    const label = action === "approve" ? "审核通过" : action === "publish" ? "发布" : action === "reject" ? "退回" : action === "restore" ? "恢复" : "归档";
+    toast(`已${label} ${item.id.slice(0, 8)}`);
     loadInfo();
     loadQuestions();
     refreshAvailability();
-    if ($("detail").open) $("detail").close();
   } catch (error) {
-    $("listSummary").textContent = `操作失败：${error.message}`;
+    toast(`操作失败：${error.message}`, "error");
   }
 }
 
-async function openDetail(item) {
-  const record = await api(`/api/questions/${item.id}`);
-  const log = await api(`/api/questions/${item.id}/review-log`);
-  $("detailTitle").textContent = `题目详情 · ${record.id.slice(0, 8)}`;
-  const options = record.options
-    .map((option) => `<li>${option.label}. ${escapeHtml(option.content)}</li>`)
-    .join("");
-  const images = (record.images || [])
-    .filter((image) => image.url)
+function paintActiveCard() {
+  document.querySelectorAll("#questionList .bank-card").forEach((card) => {
+    card.classList.toggle("active", card.dataset.id === state.selectedQuestionId);
+  });
+}
+
+function renderSectionMatches(data) {
+  if (!data || !data.total) {
+    return '<div class="bank-sections-empty">暂无关联教材节：先给题目补充知识点。</div>';
+  }
+  const groups = new Map();
+  data.items.forEach((item) => {
+    const key = item.volume_label || "未分册";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  });
+  const body = [...groups.entries()]
     .map(
-      (image) => `<figure><img src="${image.url}" alt="${escapeHtml(image.caption || image.role)}" />
-        ${image.caption ? `<figcaption>${escapeHtml(image.caption)}</figcaption>` : ""}</figure>`,
+      ([label, items]) => `
+        <div class="bank-section-group">
+          <div class="bank-section-volume">${escapeHtml(label)}</div>
+          <ul>${items
+            .map(
+              (section) =>
+                `<li><span>${escapeHtml(section.unit_name)} · ${escapeHtml(section.name)}</span>${
+                  section.tier === 3 ? "<em>精确</em>" : ""
+                }</li>`,
+            )
+            .join("")}</ul>
+        </div>`,
     )
     .join("");
-  $("detailBody").innerHTML = `
-    <div class="detail-meta">
-      ${statusPill(record.status)}
-      <span>难度 ${record.difficulty}</span>
-      <span>${escapeHtml(record.question_type)}</span>
-      <span>来源 ${escapeHtml(record.source)}</span>
-      ${record.source_ref ? `<span>出处 ${escapeHtml(record.source_ref)}</span>` : ""}
-      <span>更新 ${record.updated_at}</span>
-    </div>
-    <div class="detail-content">${escapeHtml(record.content)}</div>
-    ${options ? `<ul class="q-options">${options}</ul>` : ""}
-    ${images ? `<div class="q-images">${images}</div>` : ""}
-    <div class="q-answer"><span class="label">答案</span>${escapeHtml(record.answer)}
-      ${record.analysis ? `<div class="analysis"><span class="label">解析</span>${escapeHtml(record.analysis)}</div>` : ""}</div>
-    <div class="detail-meta" style="margin-top:10px">
-      <span>知识点 ${escapeHtml(record.knowledge_points.map((path) => path.join(" / ")).join("；") || "未标注")}</span>
-    </div>`;
-  appendActions($("detailActions"), record, false);
-  $("detailLog").innerHTML = log.items.length
-    ? log.items
-        .map(
-          (entry) =>
-            `<li>${escapeHtml(entry.created_at)} · ${escapeHtml(entry.action)}${entry.note ? ` · ${escapeHtml(entry.note)}` : ""}</li>`,
-        )
-        .join("")
-    : '<li>暂无记录</li>';
-  $("detail").showModal();
+  return `
+    <details class="bank-sections">
+      <summary>关联教材节 ${data.total} 节${data.truncated ? "（仅显示前 200）" : ""}</summary>
+      <div class="bank-section-groups">${body}</div>
+    </details>`;
+}
+
+async function openDetail(item) {
+  state.selectedQuestionId = item.id;
+  paintActiveCard();
+  const pane = $("bankDetailPane");
+  pane.innerHTML = '<div class="bank-empty">正在加载题目…</div>';
+  try {
+    const [record, log, sections] = await Promise.all([
+      api(`/api/questions/${item.id}`),
+      api(`/api/questions/${item.id}/review-log`),
+      api(`/api/questions/${item.id}/sections`).catch(() => ({ total: 0, items: [] })),
+    ]);
+    const options = record.options
+      .map((option) => `<li><span>${option.label}.</span>${escapeHtml(option.content)}</li>`)
+      .join("");
+    const images = (record.images || [])
+      .filter((image) => image.url)
+      .map(
+        (image) => `<figure><img src="${image.url}" alt="${escapeHtml(image.caption || image.role)}" />
+          ${image.caption ? `<figcaption>${escapeHtml(image.caption)}</figcaption>` : ""}</figure>`,
+      )
+      .join("");
+    const knowledge = (record.knowledge_points || [])
+      .map((path) => `<span class="tag">${escapeHtml(path.join(" / "))}</span>`)
+      .join("");
+    pane.innerHTML = `
+      <div class="bank-detail-head">
+        <div class="bank-detail-title">
+          ${statusPill(record.status)}
+          <strong>题目详情</strong>
+          <span class="hint">${record.id.slice(0, 8)}</span>
+        </div>
+        <div class="row" id="detailActions"></div>
+      </div>
+      <article class="bank-paper">
+        <div class="bank-paper-meta">
+          <span class="badge">${escapeHtml(record.question_type)}</span>
+          <span class="badge diff-${record.difficulty}">难度 ${record.difficulty}</span>
+          <span class="badge">${escapeHtml(record.source)}</span>
+          ${record.source_ref ? `<span class="hint">${escapeHtml(record.source_ref)}</span>` : ""}
+          ${record.group ? '<span class="badge">材料组</span>' : ""}
+        </div>
+        ${materialBlock(record.group)}
+        <div class="bank-paper-content">${escapeHtml(record.content)}</div>
+        ${options ? `<ul class="bank-options">${options}</ul>` : ""}
+        ${images ? `<div class="q-images">${images}</div>` : ""}
+        <div class="bank-answer">
+          <div class="bank-answer-line"><span class="label">答案</span>${escapeHtml(record.answer)}</div>
+          ${record.analysis ? `<div class="bank-analysis"><span class="label">解析</span>${escapeHtml(record.analysis)}</div>` : ""}
+        </div>
+        ${knowledge ? `<div class="bank-tags"><span class="label">知识点</span>${knowledge}</div>` : ""}
+        ${renderSectionMatches(sections)}
+      </article>
+      <details class="bank-log">
+        <summary>审核记录（${log.items.length}）</summary>
+        <ol>
+          ${
+            log.items.length
+              ? log.items
+                  .map(
+                    (entry) =>
+                      `<li>${escapeHtml(entry.created_at)} · ${escapeHtml(entry.action)}${entry.note ? ` · ${escapeHtml(entry.note)}` : ""}</li>`,
+                  )
+                  .join("")
+              : "<li>暂无记录</li>"
+          }
+        </ol>
+      </details>`;
+    appendActions($("detailActions"), record, false);
+    pane.scrollTop = 0;
+  } catch (error) {
+    pane.innerHTML = `<div class="bank-empty">详情加载失败：${escapeHtml(error.message)}</div>`;
+  }
 }
 
 async function loadQuestions() {
@@ -743,24 +932,46 @@ async function loadQuestions() {
     ` / 已发布 ${counts.published || 0} / 归档 ${counts.archived || 0}`;
 
   const list = $("questionList");
+  const pane = $("bankDetailPane");
   if (!data.items.length) {
-    list.innerHTML = '<div class="hint">没有符合条件的题目，调整筛选或先导入题目。</div>';
+    list.innerHTML = '<div class="bank-empty">没有符合条件的题目，调整筛选或到「试卷导入」导入。</div>';
+    pane.innerHTML = '<div class="bank-empty">从左侧选择一道题查看详情</div>';
+    state.selectedQuestionId = null;
     return;
   }
+
   list.innerHTML = "";
   data.items.forEach((item) => {
-    const row = document.createElement("div");
-    row.className = "item";
-    const info = document.createElement("div");
-    info.className = "grow";
-    info.innerHTML = `<div class="meta">${statusPill(item.status)} · 难度 ${item.difficulty} · ${escapeHtml(item.question_type)} · ${(item.knowledge_codes || []).join(", ") || "未打标签"}</div>
-      <div>${escapeHtml(item.content.slice(0, 80))}${item.content.length > 80 ? "…" : ""}</div>`;
-    const ops = document.createElement("div");
-    ops.className = "ops";
-    appendActions(ops, item);
-    row.append(info, ops);
-    list.appendChild(row);
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "bank-card";
+    card.dataset.id = item.id;
+    const preview = item.content.replace(/\s+/g, " ").slice(0, 120);
+    const paths = item.knowledge_points || [];
+    const primaryPath = paths.length ? paths[0].slice(-2).join(" / ") : "未打标签";
+    const extraPoints = paths.length > 1 ? ` +${paths.length - 1}` : "";
+    card.innerHTML = `
+      <div class="bank-card-top">
+        ${statusPill(item.status)}
+        <span class="badge">${escapeHtml(item.question_type)}</span>
+        <span class="badge diff-${item.difficulty}">难度 ${item.difficulty}</span>
+        ${item.group ? '<span class="badge">材料组</span>' : ""}
+      </div>
+      <div class="bank-card-content">${escapeHtml(preview)}${item.content.length > 120 ? "…" : ""}</div>
+      <div class="bank-card-meta">
+        <span title="${escapeHtml(paths[0] ? paths[0].join(" / ") : "")}">${escapeHtml(primaryPath)}${extraPoints}</span>
+        <span>${escapeHtml(item.source_ref || item.source)}</span>
+        <span>${(item.updated_at || "").slice(0, 10)}</span>
+      </div>`;
+    card.onclick = () => openDetail(item);
+    list.appendChild(card);
   });
+
+  const selected =
+    data.items.find((item) => item.id === state.selectedQuestionId) || data.items[0];
+  state.selectedQuestionId = selected.id;
+  paintActiveCard();
+  await openDetail(selected);
 }
 
 async function deleteQuestion(item) {
@@ -772,14 +983,13 @@ async function deleteQuestion(item) {
   if (!ok) return;
   try {
     const result = await api(`/api/questions/${item.id}`, { method: "DELETE" });
-    $("importResult").textContent = result.deleted
-      ? `已删除草稿 ${item.id.slice(0, 8)}`
-      : `已归档 ${item.id.slice(0, 8)}`;
+    toast(result.deleted ? `已删除草稿 ${item.id.slice(0, 8)}` : `已归档 ${item.id.slice(0, 8)}`);
+    if (state.selectedQuestionId === item.id) state.selectedQuestionId = null;
     loadInfo();
     loadQuestions();
     refreshAvailability();
   } catch (error) {
-    $("importResult").textContent = `删除失败：${error.message}`;
+    toast(`删除失败：${error.message}`, "error");
   }
 }
 
@@ -838,6 +1048,12 @@ function renderKnowledgePicker(selected) {
     label.append(input, document.createTextNode(leaf.path));
     box.appendChild(label);
   });
+  (state.editor.extraPoints || []).forEach((item) => {
+    const label = document.createElement("label");
+    label.className = "hint";
+    label.textContent = `已保留：${item.path.join(" / ")}（非叶子标签）`;
+    box.appendChild(label);
+  });
 }
 
 function renderOptionRows(options) {
@@ -885,7 +1101,7 @@ function readOptions() {
 }
 
 function openEditor(record) {
-  state.editor = { id: record ? record.id : null, images: [] };
+  state.editor = { id: record ? record.id : null, images: [], group: null };
   $("editorTitle").textContent = record ? "编辑题目" : "新建题目";
   $("editorError").textContent = "";
   $("fContent").value = record ? record.content : "";
@@ -896,9 +1112,54 @@ function openEditor(record) {
   $("fDifficulty").value = String(record ? record.difficulty : 3);
   $("fSource").value = record ? record.source : "手动录入";
   renderOptionRows(record ? record.options : null);
-  renderKnowledgePicker(record ? record.knowledge_codes || [] : []);
+  const leafCodes = new Set(state.leaves.map((leaf) => leaf.code));
+  const codes = record ? record.knowledge_codes || [] : [];
+  const paths = record ? record.knowledge_points || [] : [];
+  state.editor.extraPoints = state.leaves.length
+    ? codes
+        .map((code, index) => ({ code, path: paths[index] }))
+        .filter((item) => item.path && !leafCodes.has(item.code))
+    : [];
+  renderKnowledgePicker(codes);
   renderEditorImages(record ? record.images || [] : []);
+  renderGroupField(record ? record.group : null);
   $("editor").showModal();
+}
+
+function renderGroupField(group) {
+  state.editor.group = group
+    ? {
+        material: group.material || "",
+        images: (group.images || []).map((image) => ({
+          asset_id: image.asset_id || null,
+          url: image.url || null,
+          file: image.file || null,
+          role: image.role || "示意图",
+          caption: image.caption || "",
+          order: image.order || 0,
+          spatial_meta: image.spatial_meta || null,
+        })),
+      }
+    : null;
+  $("groupField").style.display = group ? "" : "none";
+  $("fMaterial").value = group ? group.material || "" : "";
+  paintGroupImages();
+}
+
+function paintGroupImages() {
+  const box = $("groupImages");
+  const images = state.editor.group ? state.editor.group.images : [];
+  if (!images.length) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML =
+    images
+      .map(
+        (image) => `<figure>${image.url ? `<img src="${image.url}" alt="${escapeHtml(image.caption || image.role)}" />` : ""}
+          <figcaption>${escapeHtml(image.caption || image.role)}</figcaption></figure>`,
+      )
+      .join("") + '<div class="group-image-note">材料图由导入包带入，暂不支持在编辑器里替换。</div>';
 }
 
 function renderEditorImages(images) {
@@ -993,13 +1254,21 @@ function collectRecord() {
   const selectedCodes = [...document.querySelectorAll("#fKnowledgeList input:checked")].map(
     (input) => input.value,
   );
+  const points = selectedCodes.map((code) => state.codePath[code]).filter(Boolean);
+  (state.editor.extraPoints || []).forEach((item) => points.push(item.path));
+  const seenPoints = new Set();
+  const knowledgePoints = points.filter((path) => {
+    const key = path.join("/");
+    if (seenPoints.has(key)) return false;
+    seenPoints.add(key);
+    return true;
+  });
   const record = {
-    schema_version: "1.0.0",
     content: $("fContent").value,
     answer: $("fAnswer").value,
     difficulty: Number($("fDifficulty").value),
     question_type: $("fType").value,
-    knowledge_points: selectedCodes.map((code) => state.codePath[code]).filter(Boolean),
+    knowledge_points: knowledgePoints,
     source: $("fSource").value,
   };
   if ($("fAnalysis").value.trim()) record.analysis = $("fAnalysis").value;
@@ -1007,10 +1276,27 @@ function collectRecord() {
   const options = readOptions();
   if (options.length) record.options = options;
   if (images.length) record.images = images;
+  if (state.editor.group) {
+    const groupImages = state.editor.group.images.map((image) => {
+      const item = { role: image.role };
+      if (image.asset_id) item.asset_id = image.asset_id;
+      else if (image.file) item.file = image.file;
+      if (image.caption) item.caption = image.caption;
+      if (image.order) item.order = image.order;
+      if (image.spatial_meta) item.spatial_meta = image.spatial_meta;
+      return item;
+    });
+    record.group = { material: $("fMaterial").value.trim() };
+    if (groupImages.length) record.group.images = groupImages;
+  }
   return record;
 }
 
 async function saveEditor() {
+  if (state.editor.group && !$("fMaterial").value.trim()) {
+    $("editorError").textContent = "材料组题目的材料不能为空";
+    return;
+  }
   const record = collectRecord();
   $("editorError").textContent = "";
   const editingId = state.editor.id;
@@ -1279,15 +1565,86 @@ async function loadImports() {
       const row = document.createElement("div");
       row.className = "item";
       const counts = batch.counts || {};
-      const kind = batch.kind === "zip" ? "zip 打包" : batch.provider || "解析";
+      const kind = batch.kind === "zip"
+        ? "zip 打包"
+        : batch.kind === "skill" ? "JSONL 导入" : batch.provider || "解析";
       row.innerHTML = `<div class="grow"><div class="meta">${kind} · ${(batch.created_at || "").slice(0, 16).replace("T", " ")}</div>
-        <div>${escapeHtml(batch.filename || "（未记录文件名）")}</div>
+        <div>${escapeHtml(batch.filename || (batch.kind === "skill" ? "JSONL 接口导入" : "（未记录文件名）"))}</div>
         <div class="meta">入库 ${counts.imported ?? 0} · 重复 ${counts.duplicates ?? 0} · 不合法 ${counts.invalid ?? 0}${batch.note ? " · " + escapeHtml(batch.note) : ""}</div></div>`;
       box.appendChild(row);
     });
   } catch (error) {
     $("importList").innerHTML = `<div class="hint">导入记录加载失败：${escapeHtml(error.message)}</div>`;
   }
+}
+
+/* ---------------- 试卷导入（Agent 技能 + zip） ---------------- */
+function skillHeaders() {
+  const headers = new Headers();
+  const token = accessToken();
+  if (token) headers.set("X-GeoBank-Token", token);
+  return headers;
+}
+
+async function loadSkillInfo() {
+  try {
+    const data = await api("/api/skill");
+    $("skillPrompt").value = data.prompt || "";
+    $("skillMeta").textContent =
+      `契约 ${data.contract_version} · ${data.files.length} 个文件 · ${data.knowledge_points} 条知识点路径`;
+  } catch (error) {
+    $("skillMeta").textContent = `技能信息读取失败：${error.message}`;
+    $("skillPrompt").placeholder = "技能信息读取失败，可直接使用仓库 skill/ 目录";
+  }
+}
+
+async function downloadSkill() {
+  $("skillMeta").textContent = "正在打包技能…";
+  try {
+    const response = await fetch("/api/skill/download", { headers: skillHeaders() });
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const payload = await response.json();
+        if (typeof payload.detail === "string") detail = payload.detail;
+      } catch (_) { /* 保留状态码 */ }
+      throw new Error(detail);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "geobank-geo-import-skill.zip";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    $("skillMeta").textContent = "技能包已下载，解压后交给 Agent";
+  } catch (error) {
+    $("skillMeta").textContent = `下载失败：${error.message}`;
+  }
+}
+
+async function copySkillPrompt() {
+  const box = $("skillPrompt");
+  if (!box.value.trim()) {
+    $("skillCopyHint").textContent = "技能说明尚未加载";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(box.value);
+  } catch (_) {
+    box.focus();
+    box.select();
+    try {
+      document.execCommand("copy");
+    } catch (__) {
+      $("skillCopyHint").textContent = "复制失败，请手动全选复制";
+      return;
+    }
+  }
+  $("skillCopyHint").textContent = "已复制，粘贴给 Agent 即可";
+  setTimeout(() => { $("skillCopyHint").textContent = ""; }, 3000);
 }
 
 /* ---------------- 课件 / 导学案 ---------------- */
@@ -1382,14 +1739,14 @@ async function cwLoadTree(volumeCode) {
         select.dataset.code = section.code;
         select.innerHTML = `<span class="cw-section-name">${escapeHtml(section.name)}</span>` +
           `<span class="cw-count" data-code="${section.code}">0</span>`;
-        select.onclick = () => cwSelectSection(section.code);
+        select.onclick = () => { activateWorkspace("courseware"); cwSelectSection(section.code); };
         const add = document.createElement("button");
         add.type = "button";
         add.className = "cw-section-add";
         add.dataset.code = section.code;
         add.title = `在此节上传课件：${section.name}`;
         add.textContent = "+";
-        add.onclick = () => cwSelectSection(section.code, { focusUpload: true });
+        add.onclick = () => { activateWorkspace("courseware"); cwSelectSection(section.code, { focusUpload: true }); };
         row.append(select, add);
         tree.appendChild(row);
       });
@@ -1564,7 +1921,7 @@ async function focusSection(sectionCode) {
       $("volumeSelect").value = section.volume_code;
       await loadVolume(section.volume_code);
       const node = document.querySelector(`.section-item[data-code="${sectionCode}"]`);
-      if (node) selectSection(sectionCode, node);
+      if (node) selectSection(sectionCode);
     }
     state.sectionCode = sectionCode;
     state.mode = "curriculum";
@@ -1588,6 +1945,7 @@ document.querySelectorAll(".tab").forEach((tab) => {
 });
 
 $("knowledgeSearch").oninput = (event) => filterKnowledge(event.target.value);
+$("clearSectionsBtn").onclick = clearSections;
 $("generateBtn").onclick = generate;
 $("savePracticeBtn").onclick = savePractice;
 $("cwUploadBtn").onclick = uploadCourseware;
@@ -1596,12 +1954,13 @@ $("asUploadBtn").onclick = uploadAssessment;
 $("asGenerateBtn").onclick = generateFromAssessment;
 $("asAiBtn").onclick = runAiDiagnosis;
 $("zipBtn").onclick = zipImport;
+$("skillDownloadBtn").onclick = downloadSkill;
+$("skillCopyBtn").onclick = copySkillPrompt;
 $("cwRefreshBtn").onclick = loadCoursewares;
 $("cwFilterKind").onchange = loadCoursewares;
 $("cwOnlySection").onchange = loadCoursewares;
 $("cwQuery").onkeydown = (event) => { if (event.key === "Enter") loadCoursewares(); };
 $("printBtn").onclick = () => window.print();
-$("importBtn").onclick = doImport;
 $("publishBtn").onclick = doPublishAll;
 $("searchBtn").onclick = loadQuestions;
 $("resetBtn").onclick = () => {
@@ -1615,11 +1974,6 @@ $("fQuery").onkeydown = (event) => {
 };
 $("bulkApproveBtn").onclick = () => doBulk("approve");
 $("bulkPublishBtn").onclick = () => doBulk("publish");
-$("detailClose").onclick = () => $("detail").close();
-$("importFile").onchange = async (event) => {
-  const file = event.target.files?.[0];
-  if (file) $("importText").value = await file.text();
-};
 $("newQuestionBtn").onclick = () => openEditor(null);
 $("editorClose").onclick = () => $("editor").close();
 $("saveQuestion").onclick = saveEditor;
@@ -1647,6 +2001,7 @@ function startApp() {
   loadPractices().catch(() => {});
   loadCoursewareOptions().then(() => loadCoursewares()).catch(() => {});
   loadAiStatus().catch(() => {});
+  loadSkillInfo().catch(() => {});
   loadAssessmentPracticeOptions().catch(() => {});
   loadAssessments().catch(() => {});
   loadImports().catch(() => {});

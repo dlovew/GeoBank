@@ -47,24 +47,28 @@
         </button>
         <button class="nav-item" data-workspace="practice" role="tab" aria-selected="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 4h12a2 2 0 0 1 2 2v14l-8-4-8 4V6a2 2 0 0 1 2-2Z"/></svg>
-          <span>同步练习</span>
+          <span>AI 组卷</span>
         </button>
         <button class="nav-item" data-workspace="library" role="tab" aria-selected="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5Z"/><path d="M4 5.5v16"/></svg>
-          <span>题库维护</span>
+          <span>题库管理</span>
         </button>
         <button class="nav-item" data-workspace="import" role="tab" aria-selected="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           <span>自动导入</span>
         </button>
+        <button class="nav-item" data-workspace="exam" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h16"/><path d="M4 12h10"/><path d="M4 19h7"/><path d="m16 15 3 3 4-4"/></svg>
+          <span>试卷导入</span>
+        </button>
         <button class="nav-item" data-workspace="analytics" role="tab" aria-selected="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
           <span>学情分析</span>
         </button>
-        <div class="nav-group hidden" id="sideCwGroup">
+        <div class="nav-group" id="sideCwGroup">
           <button class="nav-item" data-workspace="courseware" role="tab" aria-selected="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>
-            <span>课件导学案</span>
+            <span>我的备课</span>
           </button>
           <aside class="cw-browser" id="sideCwBrowser">
             <div class="cw-browser-head">
@@ -111,17 +115,18 @@
           </div>
           <div class="page-head second"><h2>快速开始</h2><p>选择一项工作，所有数据仍保存在本机。</p></div>
           <div class="quick-grid">
-            <button class="quick-card" data-go="practice"><span class="quick-icon">✎</span><strong>生成同步练习</strong><small>按教材节或知识点抽题，导出打印页与 PDF</small></button>
-            <button class="quick-card" data-go="library"><span class="quick-icon">▤</span><strong>维护题库</strong><small>录入、编辑、审核发布与组合检索</small></button>
+            <button class="quick-card" data-go="practice"><span class="quick-icon">✎</span><strong>AI 组卷</strong><small>按教材节或知识点抽题，导出打印页与 PDF</small></button>
+            <button class="quick-card" data-go="library"><span class="quick-icon">▤</span><strong>题库管理</strong><small>录入、编辑、审核发布与组合检索</small></button>
             <button class="quick-card" data-go="import"><span class="quick-icon">⇧</span><strong>自动导入</strong><small>图片 / PDF / Word 多模态拆题或 zip 打包导入</small></button>
+            <button class="quick-card" data-go="exam"><span class="quick-icon">⌘</span><strong>试卷导入</strong><small>Word 试卷交给 Agent 技能，输出含图 zip 再上传</small></button>
             <button class="quick-card" data-go="analytics"><span class="quick-icon">◫</span><strong>学情分析</strong><small>导入批阅结果，按薄弱知识点强化出题</small></button>
-            <button class="quick-card" data-go="courseware"><span class="quick-icon">▣</span><strong>课件导学案</strong><small>按教材节挂载文件，在线预览或下载</small></button>
+            <button class="quick-card" data-go="courseware"><span class="quick-icon">▣</span><strong>我的备课</strong><small>课件与导学案按教材节挂载，在线预览或下载</small></button>
           </div>
         </section>
 
         <!-- 同步练习 -->
         <section class="workspace hidden" id="ws-practice" data-workspace-panel="practice">
-          <div class="page-head"><h1>同步练习</h1><p>选定教材节或知识点，按配额抽取已发布题目。</p></div>
+          <div class="page-head"><h1>AI 组卷</h1><p>按教材节（可多选、可整章选中）或知识点（任意层级）抽取已发布题目。</p></div>
           <div class="layout">
             <section class="panel left">
               <div class="tabs" role="tablist">
@@ -139,6 +144,10 @@
                   <select id="volumeSelect" disabled></select>
                 </label>
                 <div class="hint" id="volumeHint">选择册次后列出单元与节</div>
+                <div class="row section-tools">
+                  <span class="hint" id="sectionSummary">未选择教材节</span>
+                  <button type="button" class="ghost" id="clearSectionsBtn">清空已选</button>
+                </div>
                 <div class="section-list" id="sectionList"></div>
               </div>
 
@@ -170,6 +179,10 @@
                   <input id="answersInput" type="checkbox" checked />
                   <span>生成时包含答案解析</span>
                 </label>
+                <label class="check">
+                  <input id="wholeGroupsInput" type="checkbox" />
+                  <span>整组抽取（抽到材料组任一题时带入整组）</span>
+                </label>
               </div>
 
               <details class="quota">
@@ -184,14 +197,14 @@
               </details>
 
               <div class="actions">
-                <button id="generateBtn" class="primary" disabled>生成同步练习</button>
+                <button id="generateBtn" class="primary" disabled>生成试卷</button>
                 <button id="savePracticeBtn" class="ghost" disabled>保存为练习</button>
                 <button id="printBtn" class="ghost" disabled>打印当前预览</button>
                 <span class="availability" id="availability"></span>
               </div>
 
               <div id="result" class="result">
-                <div class="placeholder">选择一节或勾选知识点后点击「生成同步练习」。</div>
+                <div class="placeholder">选择一节（可多选）或勾选知识点后点击「生成试卷」。</div>
               </div>
             </section>
           </div>
@@ -205,62 +218,71 @@
           </details>
         </section>
 
-        <!-- 题库维护 -->
+        <!-- 题库管理 -->
         <section class="workspace hidden" id="ws-library" data-workspace-panel="library">
-          <details class="library" open>
-            <summary>题库维护（导入 skill 输出 / 发布草稿 / 查看题目）</summary>
-            <div class="library-body">
-              <div class="library-col">
-                <h3>导入 JSONL</h3>
-                <p class="hint">粘贴 skill 生成的 JSON Lines（一行一题），或选择文件；导入后为 draft。</p>
-                <input id="importFile" type="file" accept=".jsonl,.json" />
-                <textarea id="importText" rows="8" placeholder='{"content":"…","question_type":"单项选择",…}'></textarea>
-                <div class="row">
-                  <button id="importBtn" class="primary">导入</button>
-                  <button id="publishBtn" class="ghost">发布全部草稿</button>
-                </div>
-                <pre id="importResult" class="log"></pre>
-              </div>
-              <div class="library-col">
-                <h3>题目列表</h3>
-                <div class="filters">
-                  <input id="fQuery" type="search" placeholder="关键词：题干 / 解析 / 来源说明" />
-                  <select id="filterType"><option value="">全部题型</option></select>
-                  <select id="filterKnowledge"><option value="">全部知识点</option></select>
-                  <select id="filterDifficultyMin"><option value="">难度下限</option></select>
-                  <select id="filterDifficultyMax"><option value="">难度上限</option></select>
-                  <select id="filterStatus">
-                    <option value="">全部状态</option>
-                    <option value="draft">草稿 draft</option>
-                    <option value="reviewed">待发布 reviewed</option>
-                    <option value="published">已发布 published</option>
-                    <option value="archived">已归档 archived</option>
-                  </select>
-                  <select id="filterSource">
-                    <option value="">全部来源</option>
-                    <option value="手动录入">手动录入</option>
-                    <option value="skill导入">skill导入</option>
-                    <option value="批量导入">批量导入</option>
-                  </select>
-                  <button id="searchBtn" class="primary">筛选</button>
-                  <button id="resetBtn" class="ghost">重置</button>
-                </div>
-                <div class="row">
-                  <button id="newQuestionBtn" class="primary">新建题目</button>
-                  <button id="bulkApproveBtn" class="ghost">批量审核通过</button>
-                  <button id="bulkPublishBtn" class="ghost">批量发布</button>
-                  <span class="hint" id="listSummary"></span>
-                </div>
-                <div id="questionList" class="question-list"></div>
-              </div>
+          <div class="page-head">
+            <h1>题库管理</h1>
+            <p>检索、审核与编辑全部题目；左侧列表选择，右侧查看详情并直接审核。</p>
+          </div>
+
+          <div class="bank-toolbar">
+            <div class="bank-search">
+              <input id="fQuery" type="search" placeholder="搜索题干、解析、来源或出处…" />
+              <button id="searchBtn" class="primary">搜索</button>
+            </div>
+            <div class="bank-toolbar-actions">
+              <button id="newQuestionBtn" class="primary">新建题目</button>
+              <button id="bulkApproveBtn" class="ghost">批量审核</button>
+              <button id="bulkPublishBtn" class="ghost">批量发布</button>
+              <button id="publishBtn" class="ghost">发布全部草稿</button>
+            </div>
+          </div>
+
+          <details class="bank-filters" open>
+            <summary>筛选条件</summary>
+            <div class="bank-filter-grid">
+              <select id="filterType"><option value="">全部题型</option></select>
+              <select id="filterKnowledge"><option value="">全部知识点</option></select>
+              <select id="filterDifficultyMin"><option value="">难度下限</option></select>
+              <select id="filterDifficultyMax"><option value="">难度上限</option></select>
+              <select id="filterStatus">
+                <option value="">全部状态</option>
+                <option value="draft">草稿 draft</option>
+                <option value="reviewed">待发布 reviewed</option>
+                <option value="published">已发布 published</option>
+                <option value="archived">已归档 archived</option>
+              </select>
+              <select id="filterSource">
+                <option value="">全部来源</option>
+                <option value="手动录入">手动录入</option>
+                <option value="skill导入">skill导入</option>
+                <option value="批量导入">批量导入</option>
+              </select>
+              <button id="resetBtn" class="ghost">清空条件</button>
+            </div>
+            <div class="bank-filter-foot">
+              <span class="hint" id="listSummary"></span>
             </div>
           </details>
+
+          <div class="bank-main">
+            <section class="bank-list-pane">
+              <div class="bank-list-head">
+                <strong>题目列表</strong>
+                <span class="hint">点击题目在右侧查看</span>
+              </div>
+              <div id="questionList" class="bank-question-list"></div>
+            </section>
+            <section class="bank-detail-pane" id="bankDetailPane">
+              <div class="bank-empty">从左侧选择一道题查看详情</div>
+            </section>
+          </div>
         </section>
 
         <!-- 自动导入 -->
         <section class="workspace hidden" id="ws-import" data-workspace-panel="import">
           <details class="library" id="importPanel" open>
-            <summary>自动导入（多模态 AI · 或 zip 打包）</summary>
+            <summary>自动导入（服务端多模态 AI）</summary>
             <div class="library-body">
               <div class="library-col">
                 <h3>多模态 AI 拆题</h3>
@@ -273,16 +295,70 @@
                 <pre id="aiResult" class="log"></pre>
               </div>
               <div class="library-col">
-                <h3>zip 打包导入</h3>
-                <p class="hint">zip 内含 <code>questions.jsonl</code> 与 <code>images/</code>；图片按相对路径落盘并回填 asset_id。</p>
-                <label class="field"><span>压缩包</span><input id="zipFile" type="file" accept=".zip" /></label>
+                <h3>最近导入</h3>
+                <p class="hint">包含多模态解析、试卷 zip 与 JSONL 接口的导入批次。</p>
+                <div id="importList" class="question-list"></div>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- 试卷导入：Agent 技能 + zip -->
+        <section class="workspace hidden" id="ws-exam" data-workspace-panel="exam">
+          <div class="page-head">
+            <h1>试卷导入</h1>
+            <p>把 Word / PDF 试卷交给 WorkBuddy、豆包、Claude 等 Agent，用 GeoBank 技能拆题并把图片一起打包，最后上传一个 zip 完成导入。不需要服务端配置 AI 接口。</p>
+          </div>
+
+          <details class="library" open>
+            <summary>第 1 步 · 让 Agent 产出导入包</summary>
+            <div class="library-body">
+              <div class="library-col">
+                <h3>下载技能包</h3>
+                <p class="hint">zip 内含 <code>SKILL.md</code>、契约 schema、知识点词表、<code>pack.py</code>、样例与校验脚本。放进 Agent 的 skills 目录，或整包上传到对话。</p>
+                <div class="row">
+                  <button id="skillDownloadBtn" class="primary">下载技能包</button>
+                  <span class="hint" id="skillMeta">正在读取技能信息…</span>
+                </div>
+              </div>
+              <div class="library-col">
+                <h3>或直接复制指令</h3>
+                <p class="hint">Agent 不支持技能目录时，把这段文字和试卷一起发给它。目标产物是 <code>geobank-主题-日期.zip</code>，题目与图片都在里面。</p>
+                <textarea id="skillPrompt" rows="9" readonly placeholder="正在加载技能说明…"></textarea>
+                <div class="row">
+                  <button id="skillCopyBtn" class="ghost">复制指令</button>
+                  <span class="hint" id="skillCopyHint"></span>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="library" open>
+            <summary>第 2 步 · 上传导入包</summary>
+            <div class="library-body">
+              <div class="library-col">
+                <h3>zip 结构</h3>
+                <pre class="log">geobank-高三周测-20261201.zip
+├─ questions.jsonl      # 一行一题
+└─ images/
+   ├─ q1-contour.png
+   └─ q2-chart.png</pre>
+                <label class="field"><span>导入包（.zip）</span><input id="zipFile" type="file" accept=".zip" /></label>
                 <div class="row">
                   <button id="zipBtn" class="primary">导入 zip</button>
                   <span class="hint" id="zipHint"></span>
                 </div>
                 <pre id="zipResult" class="log"></pre>
-                <h3 class="log-title">最近导入</h3>
-                <div id="importList" class="question-list"></div>
+              </div>
+              <div class="library-col">
+                <h3>导入规则</h3>
+                <ul class="hint import-checklist">
+                  <li>压缩包内任意位置有一个 <code>.jsonl</code> 即可；<code>images[]</code> 的 <code>file</code> 按相对路径匹配并落盘</li>
+                  <li>题型只有「单项选择」与「综合题」，其余会被拒绝</li>
+                  <li>知识点用路径数组；词表外的路径只提示，不拦截</li>
+                  <li>单文件 ≤60MB，总量 ≤200MB，成员 ≤2000 个；缺图逐条提示</li>
+                </ul>
+                <p class="hint">导入后统一为 <strong>draft</strong>，需在「题库管理」审核发布。</p>
               </div>
             </div>
           </details>
@@ -325,11 +401,11 @@
           </details>
         </section>
 
-        <!-- 课件与导学案 -->
+        <!-- 我的备课：课件与导学案 -->
         <section class="workspace hidden" id="ws-courseware" data-workspace-panel="courseware">
           <div class="page-head">
-            <h1>课件与导学案</h1>
-            <p>按教材版本 → 册次 → 单元 → 节逐级浏览；选中节后，上传自动挂到该节。</p>
+            <h1>我的备课</h1>
+            <p>课件与导学案按教材版本 → 册次 → 单元 → 节逐级浏览；选中节后，上传自动挂到该节。</p>
           </div>
           <div class="cw-layout">
             <section class="cw-detail">
@@ -371,19 +447,6 @@
       </main>
     </div>
 
-    <dialog id="detail" class="editor">
-      <div class="editor-body">
-        <header class="editor-head">
-          <h2 id="detailTitle">题目详情</h2>
-          <button type="button" class="ghost" id="detailClose">关闭</button>
-        </header>
-        <div id="detailBody"></div>
-        <div class="row" id="detailActions"></div>
-        <h3 class="log-title">审核记录</h3>
-        <ol id="detailLog" class="log-list"></ol>
-      </div>
-    </dialog>
-
     <dialog id="editor" class="editor">
       <div class="editor-body">
         <header class="editor-head">
@@ -397,6 +460,12 @@
           <label class="field small"><span>来源</span><select id="fSource"></select></label>
           <label class="field small"><span>来源说明</span><input id="fSourceRef" type="text" placeholder="试卷名 / 页码 / 题号" /></label>
         </div>
+
+        <label class="field" id="groupField" style="display:none">
+          <span>材料（同组题目共用，修改后全组生效）</span>
+          <textarea id="fMaterial" rows="5"></textarea>
+          <div id="groupImages" class="image-list"></div>
+        </label>
 
         <label class="field"><span>题干（Markdown + 行内 LaTeX）</span><textarea id="fContent" rows="6"></textarea></label>
 

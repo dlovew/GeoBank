@@ -26,7 +26,7 @@ import re
 import sys
 from pathlib import Path
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"
 SKILL_DIR = Path(__file__).resolve().parent
 # 便携模式：优先找 skill 同级的 schema.json（适合独立分发给 Agent）；
 # 仓库内运行时退回到 ../schemas/question.schema.json。
@@ -35,7 +35,14 @@ _SCHEMA_CANDIDATES = [
     SKILL_DIR.parent / "schemas" / "question.schema.json",
 ]
 DEFAULT_SCHEMA_PATH = next((p for p in _SCHEMA_CANDIDATES if p.is_file()), _SCHEMA_CANDIDATES[-1])
-DEFAULT_KNOWLEDGE_PATH = SKILL_DIR.parent / "data" / "knowledge" / "geography.json"
+# 知识点词表同理：技能包内自带 knowledge.json，仓库内运行时回退到 data/knowledge。
+_KNOWLEDGE_CANDIDATES = [
+    SKILL_DIR / "knowledge.json",
+    SKILL_DIR.parent / "data" / "knowledge" / "geography.json",
+]
+DEFAULT_KNOWLEDGE_PATH = next(
+    (p for p in _KNOWLEDGE_CANDIDATES if p.is_file()), _KNOWLEDGE_CANDIDATES[-1]
+)
 
 CHOICE_TYPES = {"单项选择"}
 MAP_LIKE_ROLES = {"地图", "示意图", "图表"}
@@ -266,12 +273,32 @@ def check_semantics(
             if not target.is_file():
                 errors.append((f"/images/{index}/file", f"导入包内找不到图像文件：{target}"))
 
+    group = record.get("group")
+    if isinstance(group, dict):
+        if not normalize_text(group.get("material") or ""):
+            errors.append(("/group/material", "材料组缺少材料正文"))
+        group_images = group.get("images") if isinstance(group.get("images"), list) else []
+        for index, image in enumerate(group_images):
+            if not isinstance(image, dict):
+                continue
+            if image.get("role") == "地图" and not image.get("spatial_meta"):
+                warnings.append(
+                    (f"/group/images/{index}", "材料图是地图但未填写 spatial_meta，按区域/方位检索会退化")
+                )
+            relative = image.get("file")
+            if check_files and isinstance(relative, str) and relative:
+                target = (base_dir or Path(".")) / relative
+                if not target.is_file():
+                    errors.append(
+                        (f"/group/images/{index}/file", f"导入包内找不到材料图：{target}")
+                    )
+
     difficulty = record.get("difficulty")
     if isinstance(difficulty, int) and difficulty >= 4 and not str(record.get("analysis") or "").strip():
         warnings.append(("/analysis", "难度≥4 但未提供解析，审核阶段大概率退回"))
 
     if mode == "import" and not record.get("source"):
-        warnings.append(("/source", "未填写 source，服务端将按入口自动记为 skill导入/批量导入"))
+        warnings.append(("/source", "未填写 source，服务端会按导入通道补默认来源"))
 
     if knowledge is not None:
         warnings.extend(check_knowledge(record.get("knowledge_points"), knowledge))
@@ -285,6 +312,39 @@ def check_semantics(
 def format_pointer(error) -> str:
     parts = [str(item) for item in error.absolute_path]
     return "/" + "/".join(parts) if parts else "/"
+
+
+def check_group_batch(records) -> list[tuple[int, str, str, str]]:
+    """跨记录的组一致性：同组材料一致、题目连续、组内至少 2 题。
+
+    records: [(行号, 记录)]；返回 [(行号, 指针, 说明, level)]。
+    """
+    found: dict[str, list[tuple[int, str]]] = {}
+    for lineno, record in records:
+        group = record.get("group")
+        if not isinstance(group, dict):
+            continue
+        material = normalize_text(group.get("material") or "")
+        ref = str(group.get("ref") or "").strip()
+        if not ref:
+            ref = "材料:" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:12]
+        found.setdefault(ref, []).append((lineno, material))
+
+    issues: list[tuple[int, str, str, str]] = []
+    for ref, items in found.items():
+        materials = {material for _, material in items}
+        if len(materials) > 1:
+            lines = "、".join(str(lineno) for lineno, _ in items)
+            issues.append((items[0][0], "/group", f"同一材料组 {ref} 的材料文本不一致（第 {lines} 行）", "error"))
+        lines = [lineno for lineno, _ in items]
+        if len(lines) == 1:
+            issues.append(
+                (lines[0], "/group", f"材料组 {ref} 只有 1 道题，建议把材料并入题干并删除 group", "warn")
+            )
+        elif lines != list(range(lines[0], lines[0] + len(lines))):
+            text = "、".join(str(lineno) for lineno in lines)
+            issues.append((lines[0], "/group", f"材料组 {ref} 的题目不连续（第 {text} 行）", "error"))
+    return issues
 
 
 # --------------------------------------------------------------------------- #
@@ -306,7 +366,7 @@ def parse_args(argv):
     parser.add_argument(
         "--knowledge-tree",
         default="",
-        help="知识点词表路径（默认使用仓库内 data/knowledge/geography.json，存在即启用）",
+        help="知识点词表路径（默认使用技能包内 knowledge.json 或仓库 data/knowledge/geography.json，存在即启用）",
     )
     parser.add_argument("--no-knowledge", action="store_true", help="跳过知识点词表校验")
     parser.add_argument("--json", action="store_true", help="输出机器可读 JSON 报告")
@@ -354,6 +414,7 @@ def main(argv) -> int:
     file_reports: list[dict] = []
     record_reports: list[dict] = []
     seen: dict[str, str] = {}
+    batch_by_file: dict[str, list[tuple[int, dict]]] = {}
 
     for pattern in args.files:
         path = Path(pattern)
@@ -421,6 +482,7 @@ def main(argv) -> int:
                     "content_hash": record_digest,
                 }
             )
+            batch_by_file.setdefault(path.as_posix(), []).append((lineno, record))
 
         file_reports.append(
             {
@@ -430,6 +492,19 @@ def main(argv) -> int:
                 "warnings": file_warnings,
             }
         )
+
+    reports_by_file = {item["file"]: item for item in file_reports}
+    for file, rows in batch_by_file.items():
+        for lineno, pointer, message, level in check_group_batch(rows):
+            issues.append(
+                {"file": file, "line": lineno, "level": level, "pointer": pointer, "message": message}
+            )
+            report = reports_by_file.get(file)
+            if report is not None:
+                if level == "error":
+                    report["errors"] += 1
+                else:
+                    report["warnings"] += 1
 
     failed = any(issue["level"] == "error" for issue in issues) or (
         args.strict and any(issue["level"] == "warn" for issue in issues)

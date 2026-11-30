@@ -62,6 +62,8 @@ def _clean_tables(client):
             "question_knowledge_points",
             "review_log",
             "questions",
+            "question_group_images",
+            "question_groups",
             "coursewares",
             "import_batches",
             "assets",

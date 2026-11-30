@@ -161,26 +161,45 @@ def import_zip(data: bytes) -> dict:
     image_saved: list[str] = []
     missing_images: list[str] = []
     prepared: list[dict] = []
-    for record in records:
-        images = []
-        for image in record.get("images") or []:
+    saved_by_member: dict[str, dict] = {}
+
+    def resolve_images(raw_images, prefix: str = "") -> list[dict]:
+        resolved: list[dict] = []
+        for image in raw_images or []:
             relative = image.get("file") if isinstance(image, dict) else None
             if relative:
                 candidates = [relative, str(PurePosixPath(manifest_dir) / relative)]
                 name = next((candidate for candidate in candidates if candidate in members), None)
                 if name is None:
-                    missing_images.append(relative)
+                    missing_images.append(f"{prefix}{relative}")
                     continue
-                try:
-                    stored = assets.save(archive.read(members[name]), PurePosixPath(name).name)
-                except ValueError as exc:
-                    missing_images.append(f"{relative}（{exc}）")
-                    continue
-                image = {**image, "asset_id": stored["id"]}
+                if name not in saved_by_member:
+                    try:
+                        saved_by_member[name] = assets.save(
+                            archive.read(members[name]), PurePosixPath(name).name
+                        )
+                    except ValueError as exc:
+                        missing_images.append(f"{prefix}{relative}（{exc}）")
+                        continue
+                    image_saved.append(relative)
+                image = {**image, "asset_id": saved_by_member[name]["id"]}
                 image.pop("file", None)
-                image_saved.append(relative)
-            images.append(image)
-        prepared.append({**record, "images": images} if images else record)
+            resolved.append(image)
+        return resolved
+
+    for record in records:
+        if not record.get("source"):
+            record = {**record, "source": "批量导入"}
+        images = resolve_images(record.get("images"))
+        prepared_record = {**record, "images": images} if images else record
+        group = record.get("group")
+        if isinstance(group, dict):
+            group_images = resolve_images(group.get("images"), "材料图：")
+            new_group = {**group, "images": group_images}
+            if not group_images:
+                new_group.pop("images", None)
+            prepared_record = {**prepared_record, "group": new_group}
+        prepared.append(prepared_record)
 
     result = questions.import_records(prepared)
     counts = {

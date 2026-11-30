@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import datetime, timezone
 
 from . import assets, contract, db
 from .catalog import catalog
+from .config import CONTRACT_VERSION
 
 
 class DuplicateQuestion(Exception):
@@ -44,6 +46,123 @@ ACTIONS = {
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# --------------------------------------------------------------------------- #
+# 材料组：一段材料 + 一组独立题目。材料与材料图只存一份，题目只记 group_id。
+# --------------------------------------------------------------------------- #
+def _group_payload(record: dict) -> dict | None:
+    group = record.get("group")
+    if not isinstance(group, dict):
+        return None
+    material = str(group.get("material") or "").strip()
+    if not material:
+        return None
+    images = group.get("images") if isinstance(group.get("images"), list) else []
+    return {"material": material, "images": images}
+
+
+def _group_hash(payload: dict) -> str:
+    module = contract.contract_module()
+    images = []
+    for image in payload.get("images") or []:
+        if not isinstance(image, dict):
+            continue
+        images.append(
+            {
+                "role": image.get("role") or "",
+                "asset_id": image.get("asset_id") or "",
+                "file": image.get("file") or "",
+                "caption": module.normalize_text(image.get("caption") or ""),
+                "order": image.get("order") or 0,
+                "spatial_meta": image.get("spatial_meta") or None,
+            }
+        )
+    blob = json.dumps(
+        {"material": module.normalize_text(payload["material"]), "images": images},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _insert_group_images(connection, group_id: str, images: list[dict]) -> None:
+    for position, image in enumerate(images, start=1):
+        if not isinstance(image, dict):
+            continue
+        asset_id = image.get("asset_id")
+        if asset_id and not assets.exists(asset_id):
+            raise ValueError([f"/group/images/{position - 1}/asset_id 引用了不存在的图像资产 {asset_id}"])
+        connection.execute(
+            """
+            INSERT INTO question_group_images (group_id, position, role, file_path, asset_id,
+                                               caption, spatial_meta_json)
+            VALUES (?,?,?,?,?,?,?)
+            """,
+            (
+                group_id,
+                position,
+                image.get("role") or "示意图",
+                image.get("file"),
+                asset_id,
+                image.get("caption"),
+                json.dumps(image["spatial_meta"], ensure_ascii=False)
+                if image.get("spatial_meta")
+                else None,
+            ),
+        )
+
+
+def _ensure_group(connection, payload: dict) -> str:
+    """同材料 + 同组图复用同一组；材料文本归一化后哈希。"""
+    digest = _group_hash(payload)
+    row = connection.execute(
+        "SELECT id FROM question_groups WHERE material_hash=?", (digest,)
+    ).fetchone()
+    if row:
+        return row["id"]
+    group_id = str(uuid.uuid4())
+    connection.execute(
+        "INSERT INTO question_groups (id, material, material_hash, created_at) VALUES (?,?,?,?)",
+        (group_id, payload["material"], digest, _now()),
+    )
+    _insert_group_images(connection, group_id, payload.get("images") or [])
+    return group_id
+
+
+def _update_group(connection, group_id: str, payload: dict) -> None:
+    digest = _group_hash(payload)
+    clash = connection.execute(
+        "SELECT id FROM question_groups WHERE material_hash=? AND id != ?", (digest, group_id)
+    ).fetchone()
+    if clash:
+        raise ValueError(["/group 修改后的材料与另一材料组重复，请分开编辑"])
+    connection.execute(
+        "UPDATE question_groups SET material=?, material_hash=? WHERE id=?",
+        (payload["material"], digest, group_id),
+    )
+    connection.execute("DELETE FROM question_group_images WHERE group_id=?", (group_id,))
+    _insert_group_images(connection, group_id, payload.get("images") or [])
+
+
+def _cleanup_group(connection, group_id: str | None) -> None:
+    if not group_id:
+        return
+    remaining = connection.execute(
+        "SELECT COUNT(*) FROM questions WHERE group_id=?", (group_id,)
+    ).fetchone()[0]
+    if remaining == 0:
+        connection.execute("DELETE FROM question_groups WHERE id=?", (group_id,))
+
+
+def _next_group_order(connection, group_id: str | None) -> int | None:
+    if not group_id:
+        return None
+    row = connection.execute(
+        "SELECT MAX(group_order) FROM questions WHERE group_id=?", (group_id,)
+    ).fetchone()
+    return int(row[0] or 0) + 1
 
 
 def _validate(record: dict) -> None:
@@ -99,22 +218,25 @@ def create(record: dict, status: str = "draft") -> dict:
     """校验 → 去重 → 入库。校验失败抛 ValueError(消息列表)，重复抛 DuplicateQuestion。"""
     _validate(record)
     digest = contract.content_hash(record)
+    group_payload = _group_payload(record)
     with db.session() as connection:
         row = connection.execute("SELECT id FROM questions WHERE content_hash = ?", (digest,)).fetchone()
         if row:
             raise DuplicateQuestion(row["id"])
+        group_id = _ensure_group(connection, group_payload) if group_payload else None
+        group_order = _next_group_order(connection, group_id)
         question_id = str(uuid.uuid4())
         now = _now()
         connection.execute(
             """
             INSERT INTO questions (id, schema_version, content, answer, analysis, difficulty,
                                    question_type, source, source_ref, status, content_hash,
-                                   created_at, updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                   group_id, group_order, created_at, updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 question_id,
-                record.get("schema_version") or "1.0.0",
+                record.get("schema_version") or CONTRACT_VERSION,
                 record["content"],
                 record["answer"],
                 record.get("analysis") or None,
@@ -124,6 +246,8 @@ def create(record: dict, status: str = "draft") -> dict:
                 record.get("source_ref") or None,
                 status,
                 digest,
+                group_id,
+                group_order,
                 now,
                 now,
             ),
@@ -153,12 +277,31 @@ def update(question_id: str, record: dict, note: str = "") -> dict | None:
         ).fetchone()
         if clash:
             raise DuplicateQuestion(clash["id"])
+        current = connection.execute(
+            "SELECT group_id, group_order FROM questions WHERE id=?", (question_id,)
+        ).fetchone()
+        previous_group = current["group_id"] if current else None
+        if "group" not in record:
+            # 老客户端/局部更新不带 group 时保持原组，避免静默拆组。
+            group_id, group_order = previous_group, current["group_order"]
+        else:
+            group_payload = _group_payload(record)
+            if group_payload and previous_group:
+                # 编辑材料：原地更新，组内其他题一并生效。
+                _update_group(connection, previous_group, group_payload)
+                group_id, group_order = previous_group, current["group_order"]
+            elif group_payload:
+                group_id = _ensure_group(connection, group_payload)
+                group_order = _next_group_order(connection, group_id)
+            else:
+                group_id, group_order = None, None
         now = _now()
         connection.execute(
             """
             UPDATE questions
                SET content=?, answer=?, analysis=?, difficulty=?, question_type=?,
-                   source=?, source_ref=?, schema_version=?, content_hash=?, updated_at=?
+                   source=?, source_ref=?, schema_version=?, content_hash=?,
+                   group_id=?, group_order=?, updated_at=?
              WHERE id=?
             """,
             (
@@ -171,11 +314,15 @@ def update(question_id: str, record: dict, note: str = "") -> dict | None:
                 record.get("source_ref") or None,
                 record.get("schema_version") or existing["schema_version"],
                 digest,
+                group_id,
+                group_order,
                 now,
                 question_id,
             ),
         )
         _replace_children(connection, question_id, record)
+        if previous_group and previous_group != group_id:
+            _cleanup_group(connection, previous_group)
         if existing["status"] == "published":
             # 已发布的题被改动后必须重新过一遍审核，避免"改完直接上课"漏审。
             connection.execute("UPDATE questions SET status='reviewed' WHERE id=?", (question_id,))
@@ -199,11 +346,16 @@ def delete(question_id: str, hard: bool | None = None) -> dict | None:
     if hard is None:
         hard = existing["status"] == "draft"
     with db.session() as connection:
+        row = connection.execute(
+            "SELECT group_id FROM questions WHERE id=?", (question_id,)
+        ).fetchone()
+        group_id = row["group_id"] if row else None
         now = _now()
         if hard:
             # 物理删除会级联清掉 review_log，不能再为该题写日志（外键会失败）；
             # 需要留痕时用 soft 删除（归档）。
             connection.execute("DELETE FROM questions WHERE id = ?", (question_id,))
+            _cleanup_group(connection, group_id)
             return {"deleted": True, "mode": "hard", "id": question_id}
         connection.execute(
             "UPDATE questions SET status='archived', updated_at=? WHERE id=?", (now, question_id)
@@ -258,7 +410,7 @@ def _row_to_record(connection, row) -> dict:
         """,
         (question_id,),
     ).fetchall()
-    return {
+    record = {
         "id": question_id,
         "schema_version": row["schema_version"],
         "content": row["content"],
@@ -288,6 +440,39 @@ def _row_to_record(connection, row) -> dict:
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+    group_id = row["group_id"]
+    if group_id:
+        group_row = connection.execute(
+            "SELECT material FROM question_groups WHERE id=?", (group_id,)
+        ).fetchone()
+        if group_row:
+            group_images = connection.execute(
+                """
+                SELECT i.role, i.file_path, i.asset_id, i.caption, i.spatial_meta_json, a.media_type
+                  FROM question_group_images i
+                  LEFT JOIN assets a ON a.id = i.asset_id
+                 WHERE i.group_id=? ORDER BY i.position
+                """,
+                (group_id,),
+            ).fetchall()
+            record["group"] = {
+                "material": group_row["material"],
+                "images": [
+                    {
+                        "role": item["role"],
+                        "file": item["file_path"],
+                        "asset_id": item["asset_id"],
+                        "url": f"/api/assets/{item['asset_id']}" if item["asset_id"] else None,
+                        "media_type": item["media_type"],
+                        "caption": item["caption"],
+                        "spatial_meta": json.loads(item["spatial_meta_json"])
+                        if item["spatial_meta_json"]
+                        else None,
+                    }
+                    for item in group_images
+                ],
+            }
+    return record
 
 
 def get(question_id: str) -> dict | None:

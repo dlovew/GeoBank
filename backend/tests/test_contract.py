@@ -26,7 +26,7 @@ def _validator():
 def test_example_file_passes() -> None:
     validator = _validator()
     records = _records(EXAMPLES)
-    assert len(records) == 3
+    assert len(records) == 5
     for record in records:
         assert list(validator.iter_errors(record)) == []
 
@@ -120,3 +120,47 @@ def test_knowledge_warning_for_unknown_path(tmp_path) -> None:
     assert index is not None
     warnings = validate.check_knowledge([["自然地理", "大气", "气候类型"]], index)
     assert warnings and "不在词表" in warnings[0][1]
+
+
+def _group_record(content: str, material: str, ref: str = "g1") -> dict:
+    return {
+        "content": content,
+        "options": [{"label": "A", "content": "甲"}, {"label": "B", "content": "乙"}],
+        "answer": "A",
+        "difficulty": 2,
+        "question_type": "单项选择",
+        "knowledge_points": [["自然地理", "地貌"]],
+        "group": {"ref": ref, "material": material},
+    }
+
+
+def test_group_batch_accepts_contiguous_matching_group() -> None:
+    records = [
+        (1, _group_record("组题一（  ）", "同一段材料。")),
+        (2, _group_record("组题二（  ）", "同一段材料。")),
+    ]
+    assert validate.check_group_batch(records) == []
+
+
+def test_group_batch_rejects_material_mismatch() -> None:
+    records = [
+        (1, _group_record("组题一（  ）", "材料 A。")),
+        (2, _group_record("组题二（  ）", "材料 B。")),
+    ]
+    issues = validate.check_group_batch(records)
+    assert any("材料文本不一致" in message for _, _, message, _ in issues)
+
+
+def test_group_batch_warns_single_question_group() -> None:
+    issues = validate.check_group_batch([(1, _group_record("单题（  ）", "材料。"))])
+    assert issues and issues[0][3] == "warn" and "只有 1 道题" in issues[0][2]
+
+
+def test_group_batch_rejects_non_contiguous_group() -> None:
+    records = [
+        (1, _group_record("组题一（  ）", "材料 A。")),
+        (2, _group_record("组题二（  ）", "材料 B。", ref="g2")),
+        (3, _group_record("组题三（  ）", "材料 A。")),
+    ]
+    issues = validate.check_group_batch(records)
+    assert any("不连续" in message for _, _, message, _ in issues)

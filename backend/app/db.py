@@ -17,11 +17,21 @@ from .config import settings
 
 log = logging.getLogger("geobank.db")
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 8
 
 # 版本 → 需按序执行的 SQL。v2 仅新增 assets 表，已由 BASE_SQL 的 IF NOT EXISTS 覆盖，故留空；
 # 将来需要改列/搬数据时在这里加 (版本号, [语句...])。
-MIGRATIONS: dict[int, list[str]] = {}
+MIGRATIONS: dict[int, list[str]] = {
+    # v7：材料组。新表由 BASE_SQL 的 IF NOT EXISTS 建；老库这里补 questions 的两列。
+    7: [
+        "ALTER TABLE questions ADD COLUMN group_id TEXT",
+        "ALTER TABLE questions ADD COLUMN group_order INTEGER",
+    ],
+    # v8：多节组卷。practices 记录全部节 code。
+    8: [
+        "ALTER TABLE practices ADD COLUMN section_codes_json TEXT NOT NULL DEFAULT '[]'",
+    ],
+}
 
 BASE_SQL = """
 CREATE TABLE IF NOT EXISTS questions (
@@ -37,12 +47,35 @@ CREATE TABLE IF NOT EXISTS questions (
     status         TEXT NOT NULL DEFAULT 'draft'
                    CHECK (status IN ('draft', 'reviewed', 'published', 'archived')),
     content_hash   TEXT NOT NULL UNIQUE,
+    group_id       TEXT,
+    group_order    INTEGER,
     created_at     TEXT NOT NULL,
     updated_at     TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_questions_status_difficulty
     ON questions (status, difficulty);
+
+CREATE INDEX IF NOT EXISTS idx_questions_group
+    ON questions (group_id, group_order);
+
+CREATE TABLE IF NOT EXISTS question_groups (
+    id            TEXT PRIMARY KEY,
+    material      TEXT NOT NULL,
+    material_hash TEXT NOT NULL UNIQUE,
+    created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS question_group_images (
+    group_id          TEXT NOT NULL REFERENCES question_groups (id) ON DELETE CASCADE,
+    position          INTEGER NOT NULL,
+    role              TEXT NOT NULL,
+    file_path         TEXT,
+    asset_id          TEXT,
+    caption           TEXT,
+    spatial_meta_json TEXT,
+    PRIMARY KEY (group_id, position)
+);
 
 CREATE TABLE IF NOT EXISTS question_options (
     question_id TEXT NOT NULL REFERENCES questions (id) ON DELETE CASCADE,
@@ -103,6 +136,7 @@ CREATE TABLE IF NOT EXISTS practices (
     target_kind     TEXT NOT NULL,
     section_code    TEXT,
     section_name    TEXT,
+    section_codes_json TEXT NOT NULL DEFAULT '[]',
     unit_code       TEXT,
     volume_code     TEXT,
     volume_label    TEXT,
@@ -214,9 +248,9 @@ def session():
 
 # 升级前必须确认这些核心表的列还在，避免"版本号对但结构损坏"仍继续运行
 REQUIRED_COLUMNS = {
-    "questions": {"id", "content", "answer", "difficulty", "question_type", "status", "content_hash"},
+    "questions": {"id", "content", "answer", "difficulty", "question_type", "status", "content_hash", "group_id"},
     "assets": {"id", "sha256", "stored_path", "media_type"},
-    "practices": {"id", "created_at"},
+    "practices": {"id", "created_at", "section_codes_json"},
     "assessments": {"id", "practice_id", "item_count"},
 }
 
@@ -269,6 +303,16 @@ def init_db() -> int:
             raise RuntimeError(
                 f"数据库版本 v{current} 高于程序支持的 v{SCHEMA_VERSION}；请升级程序，不要用旧程序覆盖新库"
             )
+        existing_tables = {
+            row[0]
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        if "questions" not in existing_tables:
+            # 全新库：BASE_SQL 直接按最新结构建表，跳过 ALTER 型迁移。
+            connection.executescript(BASE_SQL)
+            validate_schema(connection)
+            connection.execute(f"PRAGMA user_version={int(SCHEMA_VERSION)}")
+            return SCHEMA_VERSION
         pending = [version for version in sorted(MIGRATIONS) if current < version <= SCHEMA_VERSION]
         if pending:
             create_pre_migration_backup(current)

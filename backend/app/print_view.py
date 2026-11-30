@@ -32,6 +32,11 @@ article.q-item { break-inside: avoid; margin: 0 0 14px; }
 .q-images figure { margin: 0; max-width: 62%; }
 .q-images img { max-width: 100%; max-height: 92mm; }
 .q-images figcaption { font-size: 8.5pt; color: #555; margin-top: 2px; }
+.q-material { margin: 0 0 12px; padding: 8px 10px; border-left: 3px solid #0f6b5c; background: #f6f8f7;
+              white-space: pre-wrap; font-size: 10.5pt; break-inside: avoid;
+              break-after: avoid; page-break-after: avoid; }
+.q-material .m-title { font-weight: 700; margin-right: 4px; color: #0f6b5c; }
+.q-material .q-images { margin: 6px 0 0; }
 .answers { break-before: page; page-break-before: always; }
 .answers h2 { font-size: 15pt; text-align: center; margin: 0 0 14px; letter-spacing: 2px; }
 .ans-item { break-inside: avoid; margin-bottom: 12px; }
@@ -116,6 +121,30 @@ def subtitle(practice: dict) -> str:
     return " · ".join(bits)
 
 
+def _render_material(group: dict, embed: bool) -> str:
+    if not group or not str(group.get("material") or "").strip():
+        return ""
+    parts = [
+        '<section class="q-material">'
+        f'<span class="m-title">材料</span>{html.escape(group.get("material") or "")}'
+    ]
+    figures = []
+    for image in group.get("images") or []:
+        src = _image_src(image, embed)
+        if not src:
+            continue
+        caption = html.escape(image.get("caption") or "")
+        figures.append(
+            f'<figure><img src="{src}" alt="{caption}" />'
+            + (f"<figcaption>{caption}</figcaption>" if caption else "")
+            + "</figure>"
+        )
+    if figures:
+        parts.append(f'<div class="q-images">{"".join(figures)}</div>')
+    parts.append("</section>")
+    return "".join(parts)
+
+
 def render(practice: dict, version: str = "student", embed_images: bool = False) -> str:
     """version: student（无答案）/ teacher（文末附答案与解析页）。"""
     teacher = version == "teacher"
@@ -139,8 +168,15 @@ def render(practice: dict, version: str = "student", embed_images: bool = False)
         '<div class="sheet-info"><span>班级：____________</span>'
         "<span>姓名：____________</span><span>得分：__________</span></div>"
     )
+    last_group = None
     for index, item in enumerate(items, start=1):
-        body.append(_render_question(index, item["snapshot"], embed_images, with_answer=False))
+        snapshot = item["snapshot"]
+        group_id = snapshot.get("group_id")
+        if group_id != last_group:
+            if group_id:
+                body.append(_render_material(snapshot.get("group") or {}, embed_images))
+            last_group = group_id
+        body.append(_render_question(index, snapshot, embed_images, with_answer=False))
     body.append("</div>")
 
     if teacher:

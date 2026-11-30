@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://geobank.local/schemas/question.schema.json",
   "title": "GeoBank Question Schema",
-  "description": "GeoBank 题目契约 v1.0.0。根节点是服务端完整记录 QuestionRecord（含 id/status/时间戳）。本地 skill 与导入端只使用 #/$defs/QuestionInput，该子 schema 不含任何服务端字段。字段名一旦冻结不得改名，扩展走 schema_version 迁移。",
+  "description": "GeoBank 题目契约 v1.1.0。根节点是服务端完整记录 QuestionRecord（含 id/status/时间戳）。本地 skill 与导入端只使用 #/$defs/QuestionInput，该子 schema 不含任何服务端字段。字段名一旦冻结不得改名，扩展走 schema_version 迁移；v1.1.0 新增可选的 group（材料组）。",
   "$ref": "#/$defs/QuestionRecord",
   "$defs": {
     "SchemaVersion": {
@@ -204,6 +204,31 @@
       "maxItems": 10,
       "items": { "$ref": "#/$defs/ImageRef" }
     },
+    "QuestionGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["material"],
+      "description": "材料组：一段共用材料（含配图）下的一组独立题目。同一批次的题目用相同 ref/material 归组；材料只存一份，抽题与打印时随题携带且只展示一次",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_.-]+$",
+          "description": "批次内材料组引用名（如 g1），仅用于导入时归组，入库后丢弃"
+        },
+        "material": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20000,
+          "description": "共用材料正文，Markdown + 行内 LaTeX；只放材料，不放小题题干"
+        },
+        "images": {
+          "$ref": "#/$defs/Images",
+          "description": "材料配图；与题目的 images 分开，避免每道小题重复挂图"
+        }
+      }
+    },
     "SourceKind": {
       "type": "string",
       "enum": ["手动录入", "skill导入", "批量导入"],
@@ -272,6 +297,7 @@
         "question_type": { "$ref": "#/$defs/QuestionType" },
         "knowledge_points": { "$ref": "#/$defs/KnowledgePoints" },
         "images": { "$ref": "#/$defs/Images" },
+        "group": { "$ref": "#/$defs/QuestionGroup" },
         "source": { "$ref": "#/$defs/SourceKind" },
         "source_ref": {
           "type": "string",
@@ -315,6 +341,7 @@
         "question_type": { "$ref": "#/$defs/QuestionType" },
         "knowledge_points": { "$ref": "#/$defs/KnowledgePoints" },
         "images": { "$ref": "#/$defs/Images" },
+        "group": { "$ref": "#/$defs/QuestionGroup" },
         "source": { "$ref": "#/$defs/SourceKind" },
         "source_ref": { "$ref": "#/$defs/QuestionInput/properties/source_ref" },
         "status": { "$ref": "#/$defs/Status" },

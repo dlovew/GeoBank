@@ -4,13 +4,14 @@
 
 ## 功能
 
-- **题库**：手动录入 / JSONL 导入 / 图片·PDF·Word 多模态解析 / zip 打包导入；内容哈希去重，题库只进草稿，审核后才可用。题型精简为**单项选择**与**综合题**两类。
+- **题库**：手动录入 / 图片·PDF·Word 多模态解析 / **试卷导入**（Word 试卷交给 WorkBuddy、豆包等 Agent，按技能拆题并把配图一起打成 zip，上传即导入）；题库页采用“筛选 + 列表 + 详情”布局，详情展示知识点与推导出的关联教材节；内容哈希去重，题库只进草稿，审核后才可用。题型精简为**单项选择**与**综合题**两类。
+- **材料组**：一则材料下的多道小题归为一组，材料与材料图只存一份；抽到组内任一题都带材料，组内题目连续排列，打印时材料只出现一次。
 - **教材目录**：鲁教版、人教版高中各 5 册（168 个节/活动节点），按教材节浏览；知识点为学科网式三级词表（99 节点）。
-- **同步练习**：按教材节或勾选知识点抽题，支持难度配额、`seed` 复现、同知识点上限；生成的练习存题目快照，改题不影响历史练习。
+- **AI 组卷**：按教材节（可整章全选、跨册多选）或任意层级知识点抽题，支持难度配额、`seed` 复现、同知识点上限、整组抽取（材料组一抽全带）；生成的练习存题目快照，改题不影响历史练习。
 - **出题成品**：A4 打印页、自包含 HTML、服务端 PDF（学生版 / 教师版，答案页独立）。
 - **课件与导学案**：教材版本 → 册次 → 单元 → 节四级目录直接嵌在侧栏“课件导学案”下，进入工作区自动展开、再点可收起；在对应节“+”直接上传，PDF/图片在线预览，Office 下载。
 - **学情分析**：导入批阅结果（CSV/JSON）→ 每题正确率、知识点掌握度、薄弱点一键强化出题；可选 AI 诊断。
-- **界面**：苹果风明暗主题，侧栏工作区（工作台 / 同步练习 / 题库 / 导入 / 学情 / 课件），无构建原生 JS，手机端自动转为横向导航。
+- **界面**：苹果风明暗主题，侧栏工作区（工作台 / AI 组卷 / 题库管理 / 自动导入 / 试卷导入 / 学情 / 课件），无构建原生 JS，手机端自动转为横向导航。
 
 ## 快速开始
 
@@ -61,11 +62,11 @@ docker compose up -d
 ```
 backend/app/        FastAPI 应用（题目、练习、课件、导入、学情、可选口令门禁）
 backend/static/     无构建前端（原生 JS，苹果风明暗主题）
-backend/tests/      pytest 测试（65 个用例）
+backend/tests/      pytest 测试（87 个用例）
 schemas/            JSON Schema：题目 / 教材目录 / 知识点词表
 data/curriculum/    教材目录（只读契约数据）
 data/knowledge/     知识点词表
-skill/              本地 Agent 导入 skill（便携，含 schema.json，支持 Claude Code / Doubao / WordBuddy 等）
+skill/              本地 Agent 试卷导入 skill（便携，含 schema.json / knowledge.json / pack.py，支持 Claude Code / Doubao / WordBuddy 等；可在「试卷导入」页直接下载）
 tools/              目录抓取、校验、备份、恢复
 docs/               目录维护手册、部署指南
 ```
@@ -99,7 +100,7 @@ pytest
 镜像通过 GitHub Actions 构建并推送到 **Docker Hub**（`dlovew/geobank`，公开可匿名拉取）：
 
 - **push main**：每次合并到 main 自动构建，打 `latest` + 短 SHA 标签
-- **push tag `v*`**：推送版本标签（如 `v0.10.0`）触发，额外打 `0.10.0` 版本号标签
+- **push tag `v*`**：推送版本标签（如 `v0.12.0`）触发，额外打 `0.12.0` 版本号标签
 - **workflow_dispatch**：在 Actions 页面手动触发
 
 构建依赖仓库 secret `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN`，缺失时 workflow 会直接报错。
@@ -109,7 +110,7 @@ pytest
 ```sh
 # 1. 修改 backend/app/config.py 的 APP_VERSION
 # 2. 提交并推送
-git add -A && git commit -m "release: v0.10.0" && git push
+git add -A && git commit -m "release: v0.12.0" && git push
 # 3. 打版本 tag 触发正式发布
-git tag v0.10.0 && git push origin v0.10.0
+git tag v0.12.0 && git push origin v0.12.0
 ```

@@ -35,6 +35,7 @@ def db_counts(db_path: Path) -> dict:
         counts = {}
         for table in (
             "questions", "question_options", "question_knowledge_points", "question_images",
+            "question_groups", "question_group_images",
             "review_log", "assets", "practices", "practice_items", "assessments",
             "assessment_items", "import_batches", "coursewares",
         ):

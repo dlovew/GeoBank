@@ -250,13 +250,54 @@ class Catalog:
     def section(self, code: str) -> Section | None:
         return self.sections.get(code)
 
-    def sections_for_codes(self, codes: list[str]) -> list[Section]:
-        wanted = set(codes)
-        return [
-            section
-            for section in self.sections.values()
-            if wanted.intersection(section.knowledge_codes)
-        ]
+    def section_matches(self, codes: list[str], limit: int = 200) -> dict:
+        """题目知识点 → 可能抽到它的教材节（按相关度 3 精确 / 2 更细 / 1 更粗 排序）。
+
+        题目本身不存节标签，按节出题是用节的 knowledge_codes 与题目知识点做匹配，
+        这里把同一套匹配结果提前算出来，供题库详情展示。
+        """
+        wanted = [code for code in codes if code]
+        results: list[dict] = []
+        if not wanted:
+            return {"total": 0, "items": [], "truncated": False}
+        for section in self.sections.values():
+            targets = set(section.knowledge_codes)
+            best = max((self.tier(targets, code) for code in wanted), default=0)
+            if not best:
+                continue
+            volume_code = self._volume_of_section(section.code)
+            volume = self.volume(volume_code)
+            unit = None
+            if volume is not None:
+                unit = next((item for item in volume.units if item.code == section.unit_code), None)
+            results.append(
+                {
+                    "code": section.code,
+                    "name": section.name,
+                    "kind": section.kind,
+                    "tier": best,
+                    "unit_code": section.unit_code,
+                    "unit_name": unit.name if unit else "",
+                    "volume_code": volume_code,
+                    "volume_label": volume.label if volume else "",
+                    "volume_order": volume.order if volume else 0,
+                    "unit_order": unit.order if unit else 0,
+                    "section_order": section.order,
+                }
+            )
+        results.sort(
+            key=lambda item: (
+                -item["tier"],
+                item["volume_order"],
+                item["unit_order"],
+                item["section_order"],
+            )
+        )
+        return {
+            "total": len(results),
+            "items": results[:limit],
+            "truncated": len(results) > limit,
+        }
 
     # ---- 知识点关系 ---------------------------------------------------- #
     def tier(self, targets: set[str], code: str | None) -> int:
@@ -272,17 +313,31 @@ class Catalog:
                 return 1
         return 0
 
-    def target_codes(self, *, section_code: str | None, knowledge_codes: list[str]) -> tuple[set[str], dict]:
-        """把"某节课"或"若干知识点"解析成目标知识点集合。"""
-        details: dict = {"section": None, "knowledge": []}
+    def target_codes(
+        self,
+        *,
+        section_code: str | None,
+        section_codes: list[str] | None = None,
+        knowledge_codes: list[str],
+    ) -> tuple[set[str], dict]:
+        """把"若干教材节"或"若干知识点"解析成目标知识点集合。"""
+        details: dict = {"section": None, "sections": [], "knowledge": []}
         targets: set[str] = set()
-        if section_code:
-            section = self.section(section_code)
+        wanted_sections = [code for code in [section_code, *(section_codes or [])] if code]
+        seen_sections: set[str] = set()
+        for code in wanted_sections:
+            if code in seen_sections:
+                continue
+            seen_sections.add(code)
+            section = self.section(code)
             if section is None:
-                raise KeyError(f"未知的节 code：{section_code}")
+                raise KeyError(f"未知的节 code：{code}")
             targets.update(section.knowledge_codes)
-            details["section"] = section.to_dict()
-            details["section"]["volume_code"] = self._volume_of_section(section.code)
+            info = section.to_dict()
+            info["volume_code"] = self._volume_of_section(section.code)
+            details["sections"].append(info)
+        if details["sections"]:
+            details["section"] = details["sections"][0]
         for code in knowledge_codes:
             node = self.nodes.get(code)
             if node is None:
@@ -290,7 +345,7 @@ class Catalog:
             targets.add(code)
             details["knowledge"].append({"code": code, "name": node.name, "path": node.path_text})
         if not targets:
-            raise ValueError("需要指定 section_code 或至少一个 knowledge_code")
+            raise ValueError("需要指定 section_code / section_codes 或至少一个 knowledge_code")
         return targets, details
 
     def volume_of_section(self, section_code: str) -> str:

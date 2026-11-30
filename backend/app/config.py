@@ -6,8 +6,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-APP_VERSION = "0.10.0"
-CONTRACT_VERSION = "1.0.0"
+APP_VERSION = "0.12.0"
+CONTRACT_VERSION = "1.1.0"
 
 APP_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = APP_DIR.parent

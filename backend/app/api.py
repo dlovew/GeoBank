@@ -22,6 +22,7 @@ from . import (
     practice,
     print_view,
     questions,
+    skillpack,
 )
 from .catalog import catalog
 
@@ -30,6 +31,7 @@ router = APIRouter(prefix="/api")
 
 class PracticeRequest(BaseModel):
     section_code: str | None = Field(default=None, description="教材某一节的 code")
+    section_codes: list[str] = Field(default_factory=list, description="多节组卷的节 code 列表")
     knowledge_codes: list[str] = Field(default_factory=list, description="勾选的知识点 code")
     count: int = Field(default=6, ge=1, le=practice.MAX_COUNT)
     difficulty_quota: dict[str, int] | None = Field(
@@ -38,6 +40,7 @@ class PracticeRequest(BaseModel):
     seed: str = Field(default="", description="随机种子，同一 seed 结果可复现")
     max_per_code: int = Field(default=2, ge=1, le=10, description="同一知识点最多抽几题")
     include_answers: bool = True
+    whole_groups: bool = Field(default=False, description="整组抽取：抽到材料组任一题时带入整组")
 
 
 class PracticeSaveRequest(PracticeRequest):
@@ -145,12 +148,14 @@ def _generate(payload: PracticeRequest) -> dict:
     try:
         return practice.generate(
             section_code=payload.section_code,
+            section_codes=payload.section_codes,
             knowledge_codes=payload.knowledge_codes,
             count=payload.count,
             difficulty_quota=_quota(payload),
             seed=payload.seed,
             max_per_code=payload.max_per_code,
             include_answers=True,
+            whole_groups=payload.whole_groups,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc.args[0] if exc.args else exc))
@@ -256,11 +261,14 @@ def practice_pdf(practice_id: str, version: str = "student") -> Response:
 
 @router.get("/practice/availability", tags=["practice"])
 def practice_availability(
-    section_code: str | None = None, knowledge_codes: str = ""
+    section_code: str | None = None,
+    section_codes: str = "",
+    knowledge_codes: str = "",
 ) -> dict:
     codes = [item for item in knowledge_codes.split(",") if item.strip()]
+    sections = [item for item in section_codes.split(",") if item.strip()]
     try:
-        return practice.availability(section_code, codes)
+        return practice.availability(section_code, codes, sections)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc.args[0] if exc.args else exc))
     except ValueError as exc:
@@ -302,6 +310,15 @@ def get_review_log(question_id: str) -> dict:
     if questions.get(question_id) is None:
         raise HTTPException(status_code=404, detail="题目不存在")
     return {"items": questions.review_log(question_id)}
+
+
+@router.get("/questions/{question_id}/sections", tags=["questions"])
+def get_question_sections(question_id: str) -> dict:
+    """题目知识点能匹配到的教材节（只读推导，不写回题目）。"""
+    record = questions.get(question_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="题目不存在")
+    return catalog.section_matches(record.get("knowledge_codes") or [])
 
 
 @router.post("/questions/{question_id}/review", tags=["questions"])
@@ -430,31 +447,88 @@ async def import_questions(request: Request) -> dict:
     raw = (await request.body()).decode("utf-8-sig", errors="replace").strip()
     if not raw:
         raise HTTPException(status_code=400, detail="请求体为空")
-    records: list[dict] = []
+    records = _read_import_payload(raw)
+    if not records:
+        raise HTTPException(status_code=400, detail="没有解析到任何题目记录")
+    for record in records:
+        if not record.get("source"):
+            record["source"] = "skill导入"
+    result = questions.import_records(records)
+    result["contract"] = {"schema_sha256": contract_hash()}
+    counts = {
+        "total": result["received"],
+        "imported": len(result["imported"]),
+        "duplicates": len(result["duplicates"]),
+        "invalid": len(result["invalid"]),
+    }
+    result["batch"] = imports.record_batch(
+        kind="skill",
+        filename="",
+        provider="agent",
+        media_type="application/jsonl",
+        asset_id=None,
+        counts=counts,
+    )
+    return result
+
+
+def _read_import_payload(raw: str) -> list[dict]:
+    """JSONL / JSON 数组 / {"records": [...]} 三种输入统一成记录列表。"""
     if raw.startswith("{") and '"records"' in raw[:200]:
         try:
             payload = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=400, detail=f"JSON 解析失败：{exc.msg}")
-        records = list(payload.get("records") or [])
+        items = payload.get("records") or []
     elif raw.startswith("["):
         try:
-            records = list(json.loads(raw))
+            items = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=400, detail=f"JSON 解析失败：{exc.msg}")
     else:
+        records: list[dict] = []
         for index, line in enumerate(raw.splitlines(), start=1):
             if not line.strip():
                 continue
             try:
-                records.append(json.loads(line))
+                item = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise HTTPException(status_code=400, detail=f"第 {index} 行不是合法 JSON：{exc.msg}")
-    if not records:
-        raise HTTPException(status_code=400, detail="没有解析到任何题目记录")
-    result = questions.import_records(records)
-    result["contract"] = {"schema_sha256": contract_hash()}
-    return result
+            if not isinstance(item, dict):
+                raise HTTPException(status_code=400, detail=f"第 {index} 行不是 JSON 对象")
+            records.append(item)
+        return records
+    if not isinstance(items, list):
+        raise HTTPException(status_code=400, detail="records 必须是数组")
+    if any(not isinstance(item, dict) for item in items):
+        raise HTTPException(status_code=400, detail="每条记录必须是 JSON 对象")
+    return items
+
+
+@router.get("/skill", tags=["import"])
+def skill_info() -> dict:
+    """技能包清单与可粘贴指令（内容随 skill/ 目录实时更新）。"""
+    try:
+        return skillpack.describe()
+    except skillpack.SkillPackError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@router.get("/skill/download", tags=["import"])
+def skill_download() -> Response:
+    """下载技能包 zip：SKILL.md + schema + 知识点词表 + 样例 + 校验脚本。"""
+    try:
+        payload = skillpack.build_zip()
+    except skillpack.SkillPackError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{skillpack.PACK_NAME}-skill.zip"',
+            "Cache-Control": "no-cache",
+        },
+    )
 
 
 def contract_hash() -> str:

@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 
 from .catalog import catalog
+from .config import CONTRACT_VERSION
 
 QUESTION_TYPES = ["单项选择", "综合题"]
 FORBIDDEN_FIELDS = {"id", "status", "created_at", "updated_at", "content_hash"}
@@ -102,6 +103,9 @@ def _system_prompt() -> str:
         "- knowledge_points：知识点路径数组，每条形如 [\"自然地理\",\"地球上的大气\",\"大气的受热过程\"]，"
         "必须从下面的词表里选，1-3 条\n"
         "- source_ref：材料中的题号或出处，如 \"第12题\"\n"
+        "- group：如果一段材料下有多道独立小题，每道小题都带 group 对象："
+        "{\"ref\":\"g1\",\"material\":\"材料原文\",\"images\":[...]}；content 只写小题题干，"
+        "同组题目用同一个 ref。没有共用材料时省略 group。\n"
         "不要输出 id、status、created_at 等字段。若材料中没有题目，输出 []。\n\n"
         f"知识点词表（用 / 分隔层级）：{_knowledge_catalog()}"
     )
@@ -215,8 +219,18 @@ def normalize(record: dict) -> tuple[dict | None, list[str]]:
     """清洗模型输出：丢弃服务端字段、修正知识点路径、补齐默认值。"""
     warnings: list[str] = []
     cleaned = {key: value for key, value in record.items() if key not in FORBIDDEN_FIELDS}
-    cleaned["schema_version"] = "1.0.0"
+    cleaned["schema_version"] = CONTRACT_VERSION
     cleaned.setdefault("source", "批量导入")
+
+    group = cleaned.get("group")
+    if isinstance(group, dict) and str(group.get("material") or "").strip():
+        cleaned["group"] = {
+            key: group[key]
+            for key in ("ref", "material", "images")
+            if key in group and group[key] not in (None, "", [])
+        }
+    else:
+        cleaned.pop("group", None)
 
     points = []
     for raw_path in cleaned.get("knowledge_points") or []:

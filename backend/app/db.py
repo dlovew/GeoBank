@@ -17,7 +17,7 @@ from .config import settings
 
 log = logging.getLogger("geobank.db")
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # 版本 → 需按序执行的 SQL。v2 仅新增 assets 表，已由 BASE_SQL 的 IF NOT EXISTS 覆盖，故留空；
 # 将来需要改列/搬数据时在这里加 (版本号, [语句...])。
@@ -30,6 +30,11 @@ MIGRATIONS: dict[int, list[str]] = {
     # v8：多节组卷。practices 记录全部节 code。
     8: [
         "ALTER TABLE practices ADD COLUMN section_codes_json TEXT NOT NULL DEFAULT '[]'",
+    ],
+    # v9：题目来源地区与年份，供组卷时按地区/年份优先抽取。
+    9: [
+        "ALTER TABLE questions ADD COLUMN region TEXT",
+        "ALTER TABLE questions ADD COLUMN year INTEGER",
     ],
 }
 
@@ -44,6 +49,8 @@ CREATE TABLE IF NOT EXISTS questions (
     question_type  TEXT NOT NULL,
     source         TEXT NOT NULL,
     source_ref     TEXT,
+    region         TEXT,
+    year           INTEGER,
     status         TEXT NOT NULL DEFAULT 'draft'
                    CHECK (status IN ('draft', 'reviewed', 'published', 'archived')),
     content_hash   TEXT NOT NULL UNIQUE,

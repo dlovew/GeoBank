@@ -459,11 +459,33 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 }
 .chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 13px; padding: 0; }
 
-.config { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
-.quota { margin: 14px 0 18px; font-size: 12px; color: var(--muted); }
-.quota-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+/* AI 组卷：分步配置卡片 + 底部固定操作条（参考学科网组卷的信息层级） */
+.config { display: flex; flex-direction: column; gap: 14px; }
+.config-step { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px 14px; background: var(--surface); }
+.step-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.step-no { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--brand-soft); color: var(--brand); font-size: 11px; font-weight: 700; }
+.step-hint { color: var(--faint); font-size: 11px; font-weight: 400; }
+.scope-summary { padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--muted); font-size: 12px; }
+.field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.field-grid .field { margin-bottom: 0; }
+.check-row { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+.chip-row .chip { cursor: pointer; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); padding: 4px 12px; border-radius: var(--pill); font-size: 12px; }
+.chip-row .chip:hover { border-color: var(--line-strong); color: var(--ink); }
+.chip-row .chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.type-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin: 12px 0; }
+.stepper { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.stepper span { flex: 1; color: var(--muted); font-size: 12px; }
+.stepper button { width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); cursor: pointer; line-height: 1; }
+.stepper button:hover { border-color: var(--brand); color: var(--brand); }
+.stepper input { width: 46px; min-height: 28px; padding: 2px 4px; text-align: center; font-size: 13px; }
+.quota-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .quota-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
 .quota-grid input { min-height: 34px; }
+.sticky-actions { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 12px -20px 0; padding: 10px 20px; border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -6px 18px rgba(0, 0, 0, .05); }
+.sticky-spacer { flex: 1 1 auto; }
+.result-actions { margin: 10px 0 0; }
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
 .availability { color: var(--muted); font-size: 12px; }
 .row { display: flex; gap: 8px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
@@ -711,10 +733,14 @@ button.primary:disabled, button.ghost:disabled, button[aria-busy="true"] { opaci
   background: var(--surface);
 }
 .error { color: var(--red); font-size: 12px; white-space: pre-wrap; }
-.q-images { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
-.q-images figure { margin: 0; max-width: 46%; }
-.q-images img { width: 100%; border: 1px solid var(--line); border-radius: var(--r-sm); }
+/* 练习预览：后端给出原卷物理宽度（width_mm），这里只负责不拉伸、不超宽。 */
+.q-images { display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 10px; }
+.q-images figure { margin: 0; max-width: 100%; }
+.q-images img { display: block; width: auto; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .q-images figcaption { color: var(--faint); font-size: 11px; margin-top: 4px; }
+/* 透明 PNG 在深色主题里给一张"纸"，否则黑线在深底上会消失。 */
+:root[data-theme="dark"] .q-images figure { background: #fff; padding: 4px; border-radius: 8px; }
+:root[data-theme="dark"] .image-item img { background: #fff; }
 
 /* ---------------- 口令门 / Toast ---------------- */
 .gate {

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,66 @@ from .config import settings
 MAX_BYTES = 8 * 1024 * 1024
 MAX_DOC_BYTES = 100 * 1024 * 1024
 ALLOWED_MEDIA = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+# 题库配图多从 Word/PDF 按 200dpi 左右导出；无 DPI 元数据时按此估算原卷上的物理尺寸。
+DEFAULT_IMAGE_DPI = 200.0
+MAX_IMAGE_WIDTH_MM = 170.0   # A4 版心 210 - 左右页边距 18×2
+MAX_IMAGE_HEIGHT_MM = 190.0  # 给题头与页眉留出余量
+
+
+def _declared_size(spatial_meta: dict | None) -> tuple[float, float] | None:
+    """拆题时从原文档记下的 x-display_mm: [宽mm, 高mm]。"""
+    if not isinstance(spatial_meta, dict):
+        return None
+    value = spatial_meta.get("x-display_mm")
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        return None
+    try:
+        width_mm, height_mm = float(value[0]), float(value[1])
+    except (TypeError, ValueError):
+        return None
+    return (width_mm, height_mm) if width_mm > 0 and height_mm > 0 else None
+
+
+def display_size(data: bytes, spatial_meta: dict | None = None) -> tuple[float, float]:
+    """还原图片在原卷上的显示尺寸，只在超出版心时等比缩小。
+
+    优先使用拆题时写入 spatial_meta.x-display_mm 的原文档尺寸；
+    没有时再按像素与 DPI 估算。不设最小宽度、不按固定高度压缩。
+    """
+    declared = _declared_size(spatial_meta)
+    if declared:
+        width_mm, height_mm = declared
+    else:
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(data)) as image:
+                width_px, height_px = image.size
+                dpi = image.info.get("dpi") or (DEFAULT_IMAGE_DPI, DEFAULT_IMAGE_DPI)
+                horizontal = float(dpi[0]) if dpi and dpi[0] else DEFAULT_IMAGE_DPI
+                vertical = float(dpi[1]) if dpi and len(dpi) > 1 and dpi[1] else horizontal
+        except Exception:  # noqa: BLE001 - 坏图用保守尺寸，不影响整份练习
+            return MAX_IMAGE_WIDTH_MM, MAX_IMAGE_HEIGHT_MM / 2
+        width_mm = width_px * 25.4 / horizontal
+        height_mm = height_px * 25.4 / vertical
+
+    scale = min(1.0, MAX_IMAGE_WIDTH_MM / width_mm, MAX_IMAGE_HEIGHT_MM / height_mm)
+    return width_mm * scale, height_mm * scale
+
+
+def display_size_mm(asset_id: str | None, spatial_meta: dict | None = None) -> tuple[float, float] | None:
+    """资产缺失时返回 None，由调用方用自然尺寸兜底。"""
+    if not asset_id:
+        return None
+    record = get(asset_id)
+    if record is None:
+        return None
+    try:
+        return display_size(path_of(record).read_bytes(), spatial_meta)
+    except (OSError, ValueError):
+        return None
+
 
 DOC_MEDIA = {
     ".pdf": "application/pdf",

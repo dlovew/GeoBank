@@ -2,7 +2,7 @@
 name: geobank-geo-import
 description: 把 Word / PDF / 图片 / 网页里的地理试题整理成 GeoBank 可直接导入的 zip（questions.jsonl + images/），并把“一则材料 + 多道小题”正确归为材料组。当用户提到地理题目录入、试卷拆题、题库导入或 GeoBank 时使用。
 license: MIT
-version: 1.3.0
+version: 1.6.0
 when_to_use: 用户要把一份地理试卷、练习册、讲义或题目截图整理进 GeoBank 题库，或要求把试题转成可导入 GeoBank 的格式时。
 ---
 
@@ -174,6 +174,13 @@ when_to_use: 用户要把一份地理试卷、练习册、讲义或题目截图�
 3. 材料图放 `group.images`，小题图放 `images`；同一张图被多题引用时可共用一个文件。
 4. 图上的标注点、比例尺、方位等可写进 `spatial_meta`（可选）。
 5. 无法导出原图时：不要用文字描述或生成图冒充，交付报告列出缺图清单，并说明需要用户补图后重新打包。
+6. **不要自己裁剪或缩放图的内容**：`pack.py` 会把与边缘连通的近白背景转成透明并裁掉四周空白，但保留图内线条和文字的原始像素尺寸，这样练习页才能还原原卷里图形的大小与相对位置。图内被线条围住的白色区域保持不透明；确需保留白底时用 `--keep-white-background`。
+7. **拆题时顺手记录原文档里的显示尺寸**，写进 `spatial_meta.x-display_mm: [宽mm, 高mm]`（保留 1 位小数）：
+   - `.docx`：读图片锚点 `wp:extent` 的 `cx` / `cy`（EMU），`mm = EMU / 36000`；
+   - `.pdf`：读图片绘制矩形的宽高（磅），`mm = pt × 25.4 / 72`；
+   - 纯截图、网页图拿不到排版尺寸时**不要填**，GeoBank 会按图片 DPI 估算，瞎填反而会破坏原卷比例。
+   `pack.py` 裁掉白边后会按比例同步缩小这个值；练习页、PDF 都优先用它。
+   例：`"spatial_meta": {"x-display_mm": [62.3, 41.5], "direction": "北"}`。
 
 `images[]` 单项：
 
@@ -184,7 +191,7 @@ when_to_use: 用户要把一份地理试卷、练习册、讲义或题目截图�
 | `role` | 是 | `地图` / `示意图` / `图表` / `实景` |
 | `caption` | 否 | 图题原文，如 `图1 某区域等高线地形图（单位：米）` |
 | `order` | 否 | 同题内顺序，从 1 开始 |
-| `spatial_meta` | 否 | 地图类建议填 `regions` / `points` / `scale` / `direction` / `elevation_m` |
+| `spatial_meta` | 否 | 地图类建议填 `regions` / `points` / `scale` / `direction` / `elevation_m`；能拿到原文档排版尺寸时填 `x-display_mm: [宽mm, 高mm]` |
 
 ## 9. 输出 JSONL
 
@@ -195,6 +202,7 @@ when_to_use: 用户要把一份地理试卷、练习册、讲义或题目截图�
 - `schema_version` 填 `"1.1.0"`。
 - **禁止出现** `id`、`status`、`created_at`、`updated_at`、`content_hash`：这些由服务端生成，混入即被拒。
 - `source` 填 `skill导入`；`source_ref` 写文件名、页码、题号或 URL。
+- 材料里能看出出处地区和年份时，顺手填 `region` / `year`（如 `江苏`、`2025`）；看不出就留空，不要猜。
 
 ### 字段总表
 
@@ -211,6 +219,8 @@ when_to_use: 用户要把一份地理试卷、练习册、讲义或题目截图�
 | `images` | 有小题图时必填 | 见第 8 节 |
 | `source` | 否 | 固定 `skill导入` |
 | `source_ref` | 否 | 原始出处 |
+| `region` | 否 | 来源地区，如 `全国`、`江苏`；组卷时按地区优先抽取，读不到就留空 |
+| `year` | 否 | 试题年份（1990–2100 的整数），如 `2025`；组卷时按近 N 年优先抽取，读不到就留空 |
 | `client_ref` | 否 | 批次内引用名，`^[A-Za-z0-9_.-]+$`，≤64 字符 |
 | `schema_version` | 否 | `"1.1.0"` |
 
@@ -219,13 +229,14 @@ when_to_use: 用户要把一份地理试卷、练习册、讲义或题目截图�
 目录摆好后，用 `pack.py` 校验并生成 zip：
 
 ```sh
-pip install "jsonschema>=4.18"
+pip install "jsonschema>=4.18" Pillow
 python pack.py questions.jsonl -o geobank-主题-20260101.zip
 ```
 
 - `pack.py` 会先跑结构 + 语义 + 知识点 + 批内去重 + 材料组一致性，有 error 不打包。
 - 组校验包括：同组材料一致、题目连续、组内至少 2 题、组图文件存在。
 - 图片默认必须存在；确实缺图又想先入库时加 `--allow-missing-images`（会移除缺失的图片引用）。
+- 图片默认做白底透明化，写进 zip 的 .png 路径会自动回填到 `images[].file`；缺 Pillow 时跳过并警告。要原样打包加 `--keep-white-background`。
 - 也可以先只校验：`python validate.py questions.jsonl --knowledge-tree knowledge.json`。
 - 没有 Python 时，把 `questions.jsonl` 与 `images/` 手动压成 zip 即可，GeoBank 同样能导入。
 
@@ -243,6 +254,9 @@ python pack.py questions.jsonl -o geobank-主题-20260101.zip
 10. 材料图在 `group.images`，小题图在 `images`；`file` 与 zip 内路径一致。
 11. 题干、选项、数值、地名、问法与原材料一致；没有编造答案。
 12. 同一批次没有重复题（题干 + 选项 + 答案完全相同）。
+13. 图片没有手工裁剪/缩放；边缘白底交给 `pack.py` 转透明，图内线条与文字大小保持原样。
+14. 能从原文档读到排版尺寸的图片都填了 `x-display_mm`；读不到的保持留空，没有编造尺寸。
+15. 材料里写明的地区/年份已填 `region` / `year`；没有出处的保持留空。
 
 ## 12. 纯对话模式的交付
 
@@ -251,7 +265,7 @@ python pack.py questions.jsonl -o geobank-主题-20260101.zip
 1. 一个 ```jsonl 代码块（一行一题，可直接保存为 `questions.jsonl`）。
 2. 图片清单：文件名、对应题号/组号、图注；能给出图片链接就给出链接。
 3. 材料组清单：每组包含哪些题号、材料开头一句，便于用户核对。
-4. 明确说明：把 JSONL 存为 `questions.jsonl`，图片放进 `images/`，用 `python pack.py questions.jsonl` 打包，或在 GeoBank「试卷导入」直接上传手动压好的 zip。
+4. 明确说明：把 JSONL 存为 `questions.jsonl`，图片放进 `images/`，用 `python pack.py questions.jsonl` 打包（会做白底透明化），或在 GeoBank「试卷导入」直接上传手动压好的 zip（不做透明化，白底会保留）。
 
 不要声称已经生成 zip 或完成导入。
 

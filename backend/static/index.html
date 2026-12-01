@@ -163,44 +163,133 @@
 
             <section class="panel right">
               <div class="config">
-                <label class="field small">
-                  <span>题量</span>
-                  <input id="countInput" type="number" min="1" max="50" value="6" />
-                </label>
-                <label class="field small">
-                  <span>同一知识点上限</span>
-                  <input id="maxPerCodeInput" type="number" min="1" max="10" value="2" />
-                </label>
-                <label class="field small">
-                  <span>随机种子</span>
-                  <input id="seedInput" type="text" placeholder="留空则固定" />
-                </label>
-                <label class="check">
-                  <input id="answersInput" type="checkbox" checked />
-                  <span>生成时包含答案解析</span>
-                </label>
-                <label class="check">
-                  <input id="wholeGroupsInput" type="checkbox" />
-                  <span>整组抽取（抽到材料组任一题时带入整组）</span>
-                </label>
+                <section class="config-step">
+                  <div class="step-title"><span class="step-no">01</span><strong>选择范围</strong><span class="step-hint">从左侧勾选教材节或知识点</span></div>
+                  <div class="scope-summary" id="scopeSummary">尚未选择范围</div>
+                </section>
+
+                <section class="config-step">
+                  <div class="step-title"><span class="step-no">02</span><strong>组卷设置</strong></div>
+                  <div class="field-grid">
+                    <label class="field small">
+                      <span>出题场景</span>
+                      <select id="scenarioSelect">
+                        <option value="class" selected>课堂练习</option>
+                        <option value="stage">阶段测试</option>
+                        <option value="exam">高考备考</option>
+                      </select>
+                    </label>
+                    <label class="field small">
+                      <span>题量</span>
+                      <input id="countInput" type="number" min="1" max="50" value="6" />
+                    </label>
+                    <label class="field small">
+                      <span>同一知识点上限</span>
+                      <input id="maxPerCodeInput" type="number" min="1" max="10" value="2" />
+                    </label>
+                    <label class="field small">
+                      <span>随机种子</span>
+                      <input id="seedInput" type="text" placeholder="留空则固定" />
+                    </label>
+                  </div>
+                  <div class="chip-row" id="difficultyChips">
+                    <button type="button" class="chip active" data-difficulty="all">全部</button>
+                    <button type="button" class="chip" data-difficulty="easy">容易</button>
+                    <button type="button" class="chip" data-difficulty="mid">适中</button>
+                    <button type="button" class="chip" data-difficulty="hard">困难</button>
+                  </div>
+                  <div class="type-grid">
+                    <div class="stepper">
+                      <span>单项选择</span>
+                      <button type="button" data-stepper="typeChoice" data-delta="-1">−</button>
+                      <input id="typeChoiceInput" type="number" min="0" max="50" value="5" />
+                      <button type="button" data-stepper="typeChoice" data-delta="1">＋</button>
+                    </div>
+                    <div class="stepper">
+                      <span>综合题</span>
+                      <button type="button" data-stepper="typeComposite" data-delta="-1">−</button>
+                      <input id="typeCompositeInput" type="number" min="0" max="50" value="1" />
+                      <button type="button" data-stepper="typeComposite" data-delta="1">＋</button>
+                    </div>
+                  </div>
+                  <div class="field-grid">
+                    <label class="field small">
+                      <span>优先地区</span>
+                      <select id="regionSelect">
+                        <option value="">全部</option>
+                        <option value="全国">全国</option>
+                        <option value="北京">北京</option>
+                        <option value="天津">天津</option>
+                        <option value="河北">河北</option>
+                        <option value="山西">山西</option>
+                        <option value="内蒙古">内蒙古</option>
+                        <option value="辽宁">辽宁</option>
+                        <option value="吉林">吉林</option>
+                        <option value="黑龙江">黑龙江</option>
+                        <option value="上海">上海</option>
+                        <option value="江苏">江苏</option>
+                        <option value="浙江">浙江</option>
+                        <option value="安徽">安徽</option>
+                        <option value="福建">福建</option>
+                        <option value="江西">江西</option>
+                        <option value="山东">山东</option>
+                        <option value="河南">河南</option>
+                        <option value="湖北">湖北</option>
+                        <option value="湖南">湖南</option>
+                        <option value="广东">广东</option>
+                        <option value="广西">广西</option>
+                        <option value="海南">海南</option>
+                        <option value="重庆">重庆</option>
+                        <option value="四川">四川</option>
+                        <option value="贵州">贵州</option>
+                        <option value="云南">云南</option>
+                        <option value="西藏">西藏</option>
+                        <option value="陕西">陕西</option>
+                        <option value="甘肃">甘肃</option>
+                        <option value="青海">青海</option>
+                        <option value="宁夏">宁夏</option>
+                        <option value="新疆">新疆</option>
+                      </select>
+                    </label>
+                    <label class="field small">
+                      <span>题量合计（题型数量之和）</span>
+                      <input id="typeTotalInput" type="text" value="6" readonly />
+                    </label>
+                  </div>
+                  <div class="chip-row" id="yearChips">
+                    <button type="button" class="chip active" data-year-mode="all">全部</button>
+                    <button type="button" class="chip" data-year-mode="3">近3年</button>
+                    <button type="button" class="chip" data-year-mode="5">近5年</button>
+                  </div>
+                  <div class="check-row">
+                    <label class="check"><input id="answersInput" type="checkbox" checked /><span>包含答案解析</span></label>
+                    <label class="check"><input id="wholeGroupsInput" type="checkbox" /><span>整组抽取</span></label>
+                  </div>
+                </section>
+
+                <section class="config-step">
+                  <div class="step-title"><span class="step-no">03</span><strong>难度配额</strong><span class="step-hint">可手动微调；全部清空则按 2:3:3:1.5:0.5 自动分配</span></div>
+                  <div class="quota-grid">
+                    <label>1 极易<input id="q1" type="number" min="0" max="50" placeholder="-" /></label>
+                    <label>2 较易<input id="q2" type="number" min="0" max="50" placeholder="-" /></label>
+                    <label>3 中等<input id="q3" type="number" min="0" max="50" placeholder="-" /></label>
+                    <label>4 较难<input id="q4" type="number" min="0" max="50" placeholder="-" /></label>
+                    <label>5 极难<input id="q5" type="number" min="0" max="50" placeholder="-" /></label>
+                  </div>
+                </section>
               </div>
 
-              <details class="quota">
-                <summary>难度配额（留空按 2:3:3:1.5:0.5 自动分配）</summary>
-                <div class="quota-grid">
-                  <label>1 极易<input id="q1" type="number" min="0" max="50" placeholder="-" /></label>
-                  <label>2 较易<input id="q2" type="number" min="0" max="50" placeholder="-" /></label>
-                  <label>3 中等<input id="q3" type="number" min="0" max="50" placeholder="-" /></label>
-                  <label>4 较难<input id="q4" type="number" min="0" max="50" placeholder="-" /></label>
-                  <label>5 极难<input id="q5" type="number" min="0" max="50" placeholder="-" /></label>
-                </div>
-              </details>
-
-              <div class="actions">
+              <div class="sticky-actions">
+                <button id="templateSaveBtn" class="ghost" type="button">存为模板</button>
+                <button id="templateLoadBtn" class="ghost" type="button">使用模板</button>
+                <span class="sticky-spacer"></span>
+                <span class="availability" id="availability"></span>
                 <button id="generateBtn" class="primary" disabled>生成试卷</button>
+              </div>
+
+              <div class="actions result-actions">
                 <button id="savePracticeBtn" class="ghost" disabled>保存为练习</button>
                 <button id="printBtn" class="ghost" disabled>打印当前预览</button>
-                <span class="availability" id="availability"></span>
               </div>
 
               <div id="result" class="result">

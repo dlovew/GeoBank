@@ -230,9 +230,9 @@ def create(record: dict, status: str = "draft") -> dict:
         connection.execute(
             """
             INSERT INTO questions (id, schema_version, content, answer, analysis, difficulty,
-                                   question_type, source, source_ref, status, content_hash,
-                                   group_id, group_order, created_at, updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                   question_type, source, source_ref, region, year, status,
+                                   content_hash, group_id, group_order, created_at, updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 question_id,
@@ -244,6 +244,8 @@ def create(record: dict, status: str = "draft") -> dict:
                 record["question_type"],
                 record.get("source") or "手动录入",
                 record.get("source_ref") or None,
+                record.get("region") or None,
+                int(record["year"]) if record.get("year") else None,
                 status,
                 digest,
                 group_id,
@@ -300,7 +302,7 @@ def update(question_id: str, record: dict, note: str = "") -> dict | None:
             """
             UPDATE questions
                SET content=?, answer=?, analysis=?, difficulty=?, question_type=?,
-                   source=?, source_ref=?, schema_version=?, content_hash=?,
+                   source=?, source_ref=?, region=?, year=?, schema_version=?, content_hash=?,
                    group_id=?, group_order=?, updated_at=?
              WHERE id=?
             """,
@@ -312,6 +314,8 @@ def update(question_id: str, record: dict, note: str = "") -> dict | None:
                 record["question_type"],
                 record.get("source") or existing["source"],
                 record.get("source_ref") or None,
+                record.get("region") or None,
+                int(record["year"]) if record.get("year") else None,
                 record.get("schema_version") or existing["schema_version"],
                 digest,
                 group_id,
@@ -388,6 +392,23 @@ def import_records(records: list[dict]) -> dict:
     }
 
 
+def _image_payload(item) -> dict:
+    """图片序列化：原文档尺寸优先，缺失时由 assets 按 DPI 估算。"""
+    spatial = json.loads(item["spatial_meta_json"]) if item["spatial_meta_json"] else None
+    size = assets.display_size_mm(item["asset_id"], spatial)
+    return {
+        "role": item["role"],
+        "file": item["file_path"],
+        "asset_id": item["asset_id"],
+        "url": f"/api/assets/{item['asset_id']}" if item["asset_id"] else None,
+        "media_type": item["media_type"],
+        "width_mm": round(size[0], 1) if size else None,
+        "height_mm": round(size[1], 1) if size else None,
+        "spatial_meta": spatial,
+        "caption": item["caption"],
+    }
+
+
 def _row_to_record(connection, row) -> dict:
     question_id = row["id"]
     options = [
@@ -421,20 +442,11 @@ def _row_to_record(connection, row) -> dict:
         "question_type": row["question_type"],
         "knowledge_points": [json.loads(item["path_json"]) for item in point_rows],
         "knowledge_codes": [item["code"] for item in point_rows if item["code"]],
-        "images": [
-            {
-                "role": item["role"],
-                "file": item["file_path"],
-                "asset_id": item["asset_id"],
-                "url": f"/api/assets/{item['asset_id']}" if item["asset_id"] else None,
-                "media_type": item["media_type"],
-                "caption": item["caption"],
-                "spatial_meta": json.loads(item["spatial_meta_json"]) if item["spatial_meta_json"] else None,
-            }
-            for item in image_rows
-        ],
+        "images": [_image_payload(item) for item in image_rows],
         "source": row["source"],
         "source_ref": row["source_ref"] or "",
+        "region": row["region"] or "",
+        "year": row["year"],
         "status": row["status"],
         "content_hash": row["content_hash"],
         "created_at": row["created_at"],
@@ -457,20 +469,7 @@ def _row_to_record(connection, row) -> dict:
             ).fetchall()
             record["group"] = {
                 "material": group_row["material"],
-                "images": [
-                    {
-                        "role": item["role"],
-                        "file": item["file_path"],
-                        "asset_id": item["asset_id"],
-                        "url": f"/api/assets/{item['asset_id']}" if item["asset_id"] else None,
-                        "media_type": item["media_type"],
-                        "caption": item["caption"],
-                        "spatial_meta": json.loads(item["spatial_meta_json"])
-                        if item["spatial_meta_json"]
-                        else None,
-                    }
-                    for item in group_images
-                ],
+                "images": [_image_payload(item) for item in group_images],
             }
     return record
 

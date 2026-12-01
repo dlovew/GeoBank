@@ -11,7 +11,7 @@ import uuid
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import db
+from . import assets, db
 from .catalog import catalog
 
 DEFAULT_RATIO = {1: 0.20, 2: 0.30, 3: 0.30, 4: 0.15, 5: 0.05}
@@ -29,12 +29,27 @@ def default_quota(count: int) -> dict[int, int]:
     return quota
 
 
+def _practice_image(item) -> dict:
+    spatial = json.loads(item["spatial_meta_json"]) if item["spatial_meta_json"] else None
+    size = assets.display_size_mm(item["asset_id"], spatial)
+    return {
+        "role": item["role"],
+        "asset_id": item["asset_id"],
+        "url": f"/api/assets/{item['asset_id']}" if item["asset_id"] else None,
+        "file": item["file_path"],
+        "width_mm": round(size[0], 1) if size else None,
+        "height_mm": round(size[1], 1) if size else None,
+        "spatial_meta": spatial,
+        "caption": item["caption"],
+    }
+
+
 def _load_published() -> list[dict]:
     with db.session() as connection:
         rows = connection.execute(
             """
             SELECT id, content, answer, analysis, difficulty, question_type, source,
-                   source_ref, content_hash, group_id, group_order
+                   source_ref, region, year, content_hash, group_id, group_order
             FROM questions WHERE status = 'published'
             """
         ).fetchall()
@@ -54,35 +69,20 @@ def _load_published() -> list[dict]:
             )
         images: dict[str, list[dict]] = {row["id"]: [] for row in rows}
         for item in connection.execute(
-            "SELECT question_id, role, asset_id, file_path, caption FROM question_images ORDER BY question_id, position"
+            "SELECT question_id, role, asset_id, file_path, caption, spatial_meta_json "
+            "FROM question_images ORDER BY question_id, position"
         ):
-            images.setdefault(item["question_id"], []).append(
-                {
-                    "role": item["role"],
-                    "asset_id": item["asset_id"],
-                    "url": f"/api/assets/{item['asset_id']}" if item["asset_id"] else None,
-                    "file": item["file_path"],
-                    "caption": item["caption"],
-                }
-            )
+            images.setdefault(item["question_id"], []).append(_practice_image(item))
         groups: dict[str, dict] = {
             item["id"]: {"material": item["material"], "images": []}
             for item in connection.execute("SELECT id, material FROM question_groups")
         }
         for item in connection.execute(
-            "SELECT group_id, role, asset_id, file_path, caption FROM question_group_images "
-            "ORDER BY group_id, position"
+            "SELECT group_id, role, asset_id, file_path, caption, spatial_meta_json "
+            "FROM question_group_images ORDER BY group_id, position"
         ):
             if item["group_id"] in groups:
-                groups[item["group_id"]]["images"].append(
-                    {
-                        "role": item["role"],
-                        "asset_id": item["asset_id"],
-                        "url": f"/api/assets/{item['asset_id']}" if item["asset_id"] else None,
-                        "file": item["file_path"],
-                        "caption": item["caption"],
-                    }
-                )
+                groups[item["group_id"]]["images"].append(_practice_image(item))
     return [
         {
             "id": row["id"],
@@ -93,6 +93,8 @@ def _load_published() -> list[dict]:
             "question_type": row["question_type"],
             "source": row["source"],
             "source_ref": row["source_ref"] or "",
+            "region": row["region"] or "",
+            "year": row["year"],
             "content_hash": row["content_hash"],
             "codes": codes.get(row["id"], []),
             "options": options.get(row["id"], []),
@@ -111,6 +113,33 @@ def _rank_key(seed: str):
         return (-question["best_tier"], -question["score"], salt)
 
     return key
+
+
+def _preference_bonus(question: dict, regions: list[str] | None, year_from: int | None) -> int:
+    """地区/年份是"优先"而不是硬过滤：命中越多项，排序越靠前。"""
+    bonus = 0
+    if regions and question.get("region") in regions:
+        bonus += 10
+    if year_from and (question.get("year") or 0) >= year_from:
+        bonus += 5
+    return bonus
+
+
+def _normalize_type_quota(quota: dict[str, int] | None, count: int) -> dict[str, int]:
+    allowed = {"单项选择", "综合题"}
+    result: dict[str, int] = {}
+    for raw, value in (quota or {}).items():
+        key = str(raw)
+        if key not in allowed:
+            raise ValueError(f"不支持的题型：{key}")
+        number = int(value)
+        if number < 0:
+            raise ValueError("题型数量不能为负")
+        if number:
+            result[key] = result.get(key, 0) + number
+    if sum(result.values()) > count:
+        raise ValueError(f"题型数量合计不能超过 {count}")
+    return result
 
 
 def _order_by_group(selected: list[dict]) -> list[dict]:
@@ -148,11 +177,16 @@ def availability(
     section_code: str | None,
     knowledge_codes: list[str],
     section_codes: list[str] | None = None,
+    regions: list[str] | None = None,
+    year_from: int | None = None,
 ) -> dict:
     targets, details = catalog.target_codes(
         section_code=section_code, section_codes=section_codes, knowledge_codes=knowledge_codes
     )
     buckets = Counter()
+    types = Counter()
+    region_counts = Counter()
+    preferred = 0
     total = 0
     published = _load_published()
     for question in published:
@@ -160,6 +194,11 @@ def availability(
         if max(tiers, default=0) == 0:
             continue
         buckets[question["difficulty"]] += 1
+        types[question["question_type"]] += 1
+        if question.get("region"):
+            region_counts[question["region"]] += 1
+        if _preference_bonus(question, regions, year_from):
+            preferred += 1
         total += 1
     return {
         "target": details,
@@ -167,6 +206,9 @@ def availability(
         "published_total": len(published),
         "matched": total,
         "by_difficulty": {level: buckets.get(level, 0) for level in range(1, 6)},
+        "by_type": {key: types.get(key, 0) for key in ("单项选择", "综合题")},
+        "by_region": dict(region_counts.most_common()),
+        "preferred": preferred,
     }
 
 
@@ -177,6 +219,9 @@ def generate(
     knowledge_codes: list[str] | None = None,
     count: int = 6,
     difficulty_quota: dict[int, int] | None = None,
+    question_type_quota: dict[str, int] | None = None,
+    regions: list[str] | None = None,
+    year_from: int | None = None,
     seed: str = "",
     max_per_code: int = 2,
     include_answers: bool = True,
@@ -203,18 +248,20 @@ def generate(
             continue
         enriched = dict(question)
         enriched["best_tier"] = best
-        enriched["score"] = sum(tiers)
+        enriched["score"] = sum(tiers) + _preference_bonus(question, regions, year_from)
         scored.append(enriched)
 
     quota = difficulty_quota or default_quota(count)
     quota = {int(level): int(value) for level, value in quota.items() if int(value) > 0}
     if sum(quota.values()) > MAX_COUNT:
         raise ValueError(f"配额总数不能超过 {MAX_COUNT}")
+    type_quota = _normalize_type_quota(question_type_quota, count)
 
     rank = _rank_key(seed or "geobank")
     scored.sort(key=rank)
     selected: list[dict] = []
     used_codes: Counter = Counter()
+    used_types: Counter = Counter()
 
     def pick(pool: list[dict], need: int, enforce_cap: bool) -> int:
         taken = 0
@@ -223,10 +270,15 @@ def generate(
                 break
             if candidate["id"] in {item["id"] for item in selected}:
                 continue
+            if type_quota and used_types[candidate["question_type"]] >= type_quota.get(
+                candidate["question_type"], 0
+            ):
+                continue
             if enforce_cap and candidate["codes"]:
                 if any(used_codes[code] >= max_per_code for code in candidate["codes"]):
                     continue
             selected.append(candidate)
+            used_types[candidate["question_type"]] += 1
             for code in candidate["codes"]:
                 used_codes[code] += 1
             taken += 1
@@ -257,6 +309,11 @@ def generate(
         before = len(selected)
         pick(remaining, sum(shortfall.values()), enforce_cap=False)
         filled_from_adjacent = len(selected) - before
+
+    # 难度配额与题型配额可能把某一档抽空；剩余名额按同一优先顺序补足。
+    if type_quota and len(selected) < count:
+        remaining = [item for item in scored if item["id"] not in {s["id"] for s in selected}]
+        pick(remaining, count - len(selected), enforce_cap=False)
 
     group_added = 0
     if whole_groups:
@@ -317,6 +374,15 @@ def generate(
             )
         else:
             warnings.append(f"部分难度题量不足（{detail}），已用相邻难度补齐")
+    if type_quota:
+        missing_types = {
+            key: need - used_types.get(key, 0)
+            for key, need in type_quota.items()
+            if used_types.get(key, 0) < need
+        }
+        if missing_types:
+            detail = "、".join(f"{key}缺{value}" for key, value in missing_types.items())
+            warnings.append(f"题型配额不足（{detail}），题库中该类已发布题不够")
     if group_added:
         warnings.append(
             f"整组抽取：补入同组题目 {group_added} 道，实际生成 {len(selected)} 题"
@@ -347,11 +413,13 @@ def generate(
         "target": details,
         "seed": seed,
         "quota": {str(level): value for level, value in quota.items()},
+        "filters": {"regions": regions or [], "year_from": year_from, "type_quota": type_quota},
         "questions": questions,
         "stats": {
             "candidates": len(scored),
             "selected": len(selected),
             "by_difficulty": {str(level): by_difficulty.get(level, 0) for level in range(1, 6)},
+            "by_type": {key: used_types.get(key, 0) for key in ("单项选择", "综合题")},
             "knowledge_coverage": knowledge_used,
             "shortfall": {str(level): value for level, value in shortfall.items()},
             "group_added": group_added,
@@ -382,6 +450,7 @@ def _snapshot(entry: dict) -> dict:
             "difficulty": record["difficulty"],
             "question_type": record["question_type"],
             "source_ref": record.get("source_ref") or "",
+            "created_at": (record.get("created_at") or "")[:10],
             "knowledge_points": record.get("knowledge_points") or [],
             "knowledge_codes": record.get("knowledge_codes") or [],
             "group_id": entry.get("group_id"),
@@ -397,6 +466,7 @@ def _snapshot(entry: dict) -> dict:
         "difficulty": entry.get("difficulty", 3),
         "question_type": entry.get("question_type", ""),
         "source_ref": entry.get("source_ref", ""),
+        "created_at": (entry.get("created_at") or "")[:10],
         "knowledge_points": [],
         "knowledge_codes": entry.get("knowledge_codes") or [],
         "group_id": entry.get("group_id"),
@@ -509,6 +579,125 @@ def get(practice_id: str) -> dict | None:
         "created_at": row["created_at"],
         "items": items,
     }
+
+
+def usage_counts(question_ids: list[str]) -> dict[str, int]:
+    """每道题被组进多少套练习，用于卷面「被组卷 N 次」。"""
+    ids = [qid for qid in question_ids if qid]
+    if not ids:
+        return {}
+    marks = ",".join("?" * len(ids))
+    with db.session() as connection:
+        rows = connection.execute(
+            f"SELECT question_id, COUNT(DISTINCT practice_id) AS used FROM practice_items "
+            f"WHERE question_id IN ({marks}) GROUP BY question_id",
+            ids,
+        ).fetchall()
+    return {row["question_id"]: row["used"] for row in rows}
+
+
+def question_dates(question_ids: list[str]) -> dict[str, str]:
+    """题库里每道题的入库日期，用于补齐旧快照缺失的卷面日期。"""
+    ids = [qid for qid in question_ids if qid]
+    if not ids:
+        return {}
+    marks = ",".join("?" * len(ids))
+    with db.session() as connection:
+        rows = connection.execute(
+            f"SELECT id, created_at FROM questions WHERE id IN ({marks})", ids
+        ).fetchall()
+    return {row["id"]: (row["created_at"] or "")[:10] for row in rows}
+
+
+def with_usage(record: dict) -> dict:
+    """给快照补上 used_in 与 created_at，渲染层只读快照就能显示组卷次数与日期。"""
+    items = record.get("items") or []
+    ids = [item["snapshot"].get("question_id") for item in items]
+    usage = usage_counts(ids)
+    dates = question_dates(ids)
+    for item in items:
+        snapshot = item["snapshot"]
+        question_id = snapshot.get("question_id") or ""
+        snapshot["used_in"] = usage.get(question_id, 0)
+        if not snapshot.get("created_at"):
+            snapshot["created_at"] = dates.get(question_id, "")
+    return record
+
+
+def _replacement_pool(record: dict, snapshot: dict) -> list[dict]:
+    """换题候选池：同题型、难度相近、命中同一教材/知识点范围，排除本卷已用与材料题组。"""
+    used = {item["snapshot"].get("question_id") for item in record.get("items") or []}
+    targets, _ = catalog.target_codes(
+        section_code=record.get("section_code"),
+        section_codes=record.get("section_codes") or None,
+        knowledge_codes=record.get("knowledge_codes") or [],
+    )
+    want_type = snapshot.get("question_type") or ""
+    want_level = snapshot.get("difficulty") or 3
+
+    ranked: list[tuple[int, int, dict]] = []
+    for question in _load_published():
+        if question["id"] in used or question.get("group_id"):
+            continue
+        if (question.get("question_type") or "") != want_type:
+            continue
+        gap = abs((question.get("difficulty") or 3) - want_level)
+        if gap > 1:
+            continue
+        best = max((catalog.tier(targets, code) for code in question["codes"]), default=0)
+        if best == 0:
+            continue
+        ranked.append((gap, -best, question))
+
+    ranked.sort(key=lambda row: (row[0], row[1], row[2]["id"]))
+    return [row[2] for row in ranked]
+
+
+def _item_at(record: dict, position: int) -> dict:
+    item = next((entry for entry in record.get("items") or [] if entry["position"] == position), None)
+    if item is None:
+        raise LookupError("题目不存在")
+    return item
+
+
+def candidates(practice_id: str, position: int, limit: int = 5) -> list[dict]:
+    """换题候选：只读，供弹窗里由老师手动挑选。"""
+    record = get(practice_id)
+    if record is None:
+        raise LookupError("练习不存在")
+    item = _item_at(record, position)
+    if item["snapshot"].get("group_id"):
+        raise ValueError("材料题组暂不支持单题替换")
+    pool = _replacement_pool(record, item["snapshot"])
+    return [_snapshot({"id": question["id"], "group_id": None}) for question in pool[:limit]]
+
+
+def replace_item(practice_id: str, position: int, question_id: str) -> dict:
+    """按用户选中的题目替换；只接受候选池里的题，避免越权换题。"""
+    record = get(practice_id)
+    if record is None:
+        raise LookupError("练习不存在")
+    item = _item_at(record, position)
+    if item["snapshot"].get("group_id"):
+        raise ValueError("材料题组暂不支持单题替换")
+
+    pool = {question["id"] for question in _replacement_pool(record, item["snapshot"])}
+    if question_id not in pool:
+        raise ValueError("这道题不在可替换范围内，请重新选择")
+
+    replacement = _snapshot({"id": question_id, "group_id": None})
+    with db.session() as connection:
+        connection.execute(
+            "UPDATE practice_items SET question_id=?, snapshot_json=? "
+            "WHERE practice_id=? AND position=?",
+            (
+                replacement.get("question_id"),
+                json.dumps(replacement, ensure_ascii=False),
+                practice_id,
+                position,
+            ),
+        )
+    return {"position": position, "snapshot": replacement}
 
 
 def list_practices(limit: int = 50, offset: int = 0) -> dict:

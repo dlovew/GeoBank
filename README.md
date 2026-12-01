@@ -100,7 +100,7 @@ pytest
 镜像通过 GitHub Actions 构建并推送到 **Docker Hub**（`dlovew/geobank`，公开可匿名拉取）：
 
 - **push main**：每次合并到 main 自动构建，打 `latest` + 短 SHA 标签
-- **push tag `v*`**：推送版本标签（如 `v0.12.0`）触发，额外打 `0.12.0` 版本号标签
+- **push tag `v*`**：推送版本标签（如 `v0.13.0`）触发，额外打 `0.13.0` 版本号标签
 - **workflow_dispatch**：在 Actions 页面手动触发
 
 构建依赖仓库 secret `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN`，缺失时 workflow 会直接报错。
@@ -110,7 +110,7 @@ pytest
 ```sh
 # 1. 修改 backend/app/config.py 的 APP_VERSION
 # 2. 提交并推送
-git add -A && git commit -m "release: v0.12.0" && git push
+git add -A && git commit -m "release: v0.13.0" && git push
 # 3. 打版本 tag 触发正式发布
-git tag v0.12.0 && git push origin v0.12.0
+git tag v0.13.0 && git push origin v0.13.0
 ```

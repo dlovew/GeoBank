@@ -146,6 +146,13 @@
           "type": "string",
           "maxLength": 40,
           "description": "坐标系说明，如 WGS84、GCJ02；图像坐标请用 points[].pixel 表达"
+        },
+        "x-display_mm": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 2000 },
+          "description": "该图在原文档中显示的宽和高（毫米），拆题时从 docx EMU 或 PDF 磅值换算；渲染时优先使用此值"
         }
       },
       "patternProperties": {
@@ -303,6 +310,17 @@
           "type": "string",
           "maxLength": 300,
           "description": "原始出处，如 试卷文件名、教辅页码、URL"
+        },
+        "region": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "试题来源地区，如 全国、江苏；组卷时按地区优先抽取"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1990,
+          "maximum": 2100,
+          "description": "试题年份，如 2025；组卷时按近 N 年优先抽取"
         }
       },
       "allOf": [{ "$ref": "#/$defs/TypeRules" }]
@@ -344,6 +362,8 @@
         "group": { "$ref": "#/$defs/QuestionGroup" },
         "source": { "$ref": "#/$defs/SourceKind" },
         "source_ref": { "$ref": "#/$defs/QuestionInput/properties/source_ref" },
+        "region": { "$ref": "#/$defs/QuestionInput/properties/region" },
+        "year": { "$ref": "#/$defs/QuestionInput/properties/year" },
         "status": { "$ref": "#/$defs/Status" },
         "content_hash": {
           "allOf": [{ "$ref": "#/$defs/Sha256" }],

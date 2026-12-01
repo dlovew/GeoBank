@@ -293,6 +293,7 @@ function refreshSectionUI() {
   const count = state.sectionCodes.size;
   $("sectionSummary").textContent = count ? `已选 ${count} 节` : "未选择教材节";
   $("clearSectionsBtn").disabled = count === 0;
+  updateScopeSummary();
 }
 
 function clearSections() {
@@ -392,6 +393,7 @@ function paintKnowledgeChecks() {
 function renderPicked() {
   const box = $("pickedCodes");
   box.innerHTML = "";
+  updateScopeSummary();
   if (!state.codes.size) {
     box.innerHTML = '<span class="hint">未勾选知识点</span>';
     return;
@@ -443,11 +445,18 @@ async function refreshAvailability() {
     $("generateBtn").disabled = true;
     return;
   }
+  const region = $("regionSelect").value;
+  if (region) params.set("regions", region);
+  const yearFrom = selectedYearFrom();
+  if (yearFrom) params.set("year_from", String(yearFrom));
   try {
     const data = await api(`/api/practice/availability?${params}`);
     const buckets = data.by_difficulty;
+    const types = data.by_type || {};
+    const preference = data.preferred != null ? ` · 符合优先条件 ${data.preferred} 题` : "";
     $("availability").textContent =
-      `可抽 ${data.matched} 题（1-5 难度：${[1, 2, 3, 4, 5].map((n) => buckets[n] ?? 0).join(" / ")}）`;
+      `可抽 ${data.matched} 题（单选 ${types["单项选择"] ?? 0} / 综合 ${types["综合题"] ?? 0}`
+      + ` · 难度 ${[1, 2, 3, 4, 5].map((n) => buckets[n] ?? 0).join("/")}${preference}）`;
     $("generateBtn").disabled = data.matched === 0;
   } catch (error) {
     $("availability").textContent = `统计失败：${error.message}`;
@@ -464,6 +473,159 @@ function buildQuota() {
   return Object.keys(quota).length ? quota : null;
 }
 
+const PRACTICE_TEMPLATE_KEY = "geobank.practice.template";
+const SCENARIOS = {
+  class: { count: 6, ratios: [0.35, 0.35, 0.2, 0.1, 0], types: [5, 1] },
+  stage: { count: 10, ratios: [0.1, 0.25, 0.35, 0.2, 0.1], types: [8, 2] },
+  exam: { count: 15, ratios: [0, 0.1, 0.3, 0.4, 0.2], types: [12, 3] },
+};
+const DIFFICULTY_RATIOS = {
+  all: null,
+  easy: [0.4, 0.4, 0.2, 0, 0],
+  mid: [0, 0.25, 0.5, 0.25, 0],
+  hard: [0, 0, 0.2, 0.4, 0.4],
+};
+
+function updateScopeSummary() {
+  const box = $("scopeSummary");
+  if (!box) return;
+  if (state.mode === "curriculum") {
+    const count = state.sectionCodes.size;
+    box.textContent = count ? `教材节 · 已选 ${count} 节` : "教材节 · 尚未选择，请从左侧勾选";
+  } else {
+    const count = state.codes.size;
+    box.textContent = count ? `知识点 · 已选 ${count} 个` : "知识点 · 尚未选择，请从左侧勾选";
+  }
+}
+
+function setQuota(values) {
+  [1, 2, 3, 4, 5].forEach((level) => {
+    $(`q${level}`).value = values[level] == null ? "" : String(values[level]);
+  });
+}
+
+function splitCount(count, ratios) {
+  const raw = ratios.map((ratio) => count * ratio);
+  const parts = raw.map(Math.floor);
+  const order = raw
+    .map((value, index) => ({ index, frac: value - parts[index] }))
+    .sort((a, b) => b.frac - a.frac);
+  let rest = count - parts.reduce((sum, value) => sum + value, 0);
+  for (let i = 0; rest > 0 && i < order.length; i += 1, rest -= 1) parts[order[i].index] += 1;
+  return parts;
+}
+
+function applyQuotaRatios(ratios) {
+  if (!ratios) {
+    setQuota({});
+    return;
+  }
+  const count = Number($("countInput").value) || 6;
+  const values = {};
+  splitCount(count, ratios).forEach((value, index) => {
+    if (value) values[index + 1] = value;
+  });
+  setQuota(values);
+}
+
+function selectedYearFrom() {
+  const chip = $("yearChips")?.querySelector(".chip.active");
+  const mode = chip?.dataset.yearMode || "all";
+  return mode === "all" ? null : new Date().getFullYear() - Number(mode) + 1;
+}
+
+function typeQuota() {
+  const choice = Math.max(0, Number($("typeChoiceInput").value) || 0);
+  const composite = Math.max(0, Number($("typeCompositeInput").value) || 0);
+  const quota = {};
+  if (choice) quota["单项选择"] = choice;
+  if (composite) quota["综合题"] = composite;
+  return Object.keys(quota).length ? quota : null;
+}
+
+function updateTypeTotal() {
+  const box = $("typeTotalInput");
+  if (box) box.value = String((Number($("typeChoiceInput").value) || 0) + (Number($("typeCompositeInput").value) || 0));
+}
+
+function applyScenario() {
+  const scenario = SCENARIOS[$("scenarioSelect").value] || SCENARIOS.stage;
+  $("countInput").value = String(scenario.count);
+  applyQuotaRatios(scenario.ratios);
+  $("typeChoiceInput").value = String(scenario.types[0]);
+  $("typeCompositeInput").value = String(scenario.types[1]);
+  updateTypeTotal();
+  $("difficultyChips").querySelectorAll(".chip").forEach((chip) => {
+    chip.classList.toggle("active", chip.dataset.difficulty === "all");
+  });
+}
+
+function applyDifficulty(button) {
+  $("difficultyChips").querySelectorAll(".chip").forEach((chip) => {
+    chip.classList.toggle("active", chip === button);
+  });
+  applyQuotaRatios(DIFFICULTY_RATIOS[button.dataset.difficulty]);
+}
+
+function collectTemplate() {
+  const template = {
+    scenario: $("scenarioSelect").value,
+    count: $("countInput").value,
+    max_per_code: $("maxPerCodeInput").value,
+    seed: $("seedInput").value,
+    answers: $("answersInput").checked,
+    whole_groups: $("wholeGroupsInput").checked,
+    type_choice: $("typeChoiceInput").value,
+    type_composite: $("typeCompositeInput").value,
+    region: $("regionSelect").value,
+    year_mode: $("yearChips").querySelector(".chip.active")?.dataset.yearMode || "all",
+  };
+  [1, 2, 3, 4, 5].forEach((level) => {
+    template[`q${level}`] = $(`q${level}`).value;
+  });
+  return template;
+}
+
+function saveTemplate() {
+  try {
+    localStorage.setItem(PRACTICE_TEMPLATE_KEY, JSON.stringify(collectTemplate()));
+    toast("组卷配置已存为模板");
+  } catch (error) {
+    toast(`保存模板失败：${error.message}`, "error");
+  }
+}
+
+function loadTemplate() {
+  try {
+    const raw = localStorage.getItem(PRACTICE_TEMPLATE_KEY);
+    if (!raw) {
+      toast("还没有保存过模板", "warning");
+      return;
+    }
+    const template = JSON.parse(raw);
+    $("scenarioSelect").value = template.scenario || "stage";
+    $("countInput").value = template.count || 6;
+    $("maxPerCodeInput").value = template.max_per_code || 2;
+    $("seedInput").value = template.seed || "";
+    $("answersInput").checked = template.answers !== false;
+    $("wholeGroupsInput").checked = Boolean(template.whole_groups);
+    $("typeChoiceInput").value = template.type_choice ?? 5;
+    $("typeCompositeInput").value = template.type_composite ?? 1;
+    $("regionSelect").value = template.region || "";
+    $("yearChips").querySelectorAll(".chip").forEach((chip) => {
+      chip.classList.toggle("active", chip.dataset.yearMode === (template.year_mode || "all"));
+    });
+    updateTypeTotal();
+    [1, 2, 3, 4, 5].forEach((level) => {
+      $(`q${level}`).value = template[`q${level}`] || "";
+    });
+    refreshAvailability();
+    toast("已应用组卷模板");
+  } catch (error) {
+    toast(`读取模板失败：${error.message}`, "error");
+  }
+}
+
 async function generate() {
   if (state.mode === "curriculum" && !state.sectionCodes.size) return;
   if (state.mode === "knowledge" && !state.codes.size) return;
@@ -474,6 +636,9 @@ async function generate() {
     include_answers: $("answersInput").checked,
     whole_groups: $("wholeGroupsInput").checked,
     difficulty_quota: buildQuota(),
+    question_type_quota: typeQuota(),
+    regions: $("regionSelect").value ? [$("regionSelect").value] : [],
+    year_from: selectedYearFrom(),
   };
   if (state.mode === "curriculum") body.section_codes = [...state.sectionCodes];
   else body.knowledge_codes = [...state.codes];
@@ -494,17 +659,19 @@ async function generate() {
   }
 }
 
+function imageFigure(image) {
+  const width = Number(image.width_mm) > 0 ? `width:${Number(image.width_mm)}mm` : "";
+  const height = Number(image.height_mm) > 0 ? `;height:${Number(image.height_mm)}mm` : "";
+  const style = width ? ` style="${width}${height}"` : "";
+  const caption = image.caption ? `<figcaption>${escapeHtml(image.caption)}</figcaption>` : "";
+  return `<figure><img src="${image.url}" alt="${escapeHtml(image.caption || image.role)}"${style} />${caption}</figure>`;
+}
+
 function questionCard(question) {
   const options = (question.options || [])
     .map((option) => `<li>${option.label}. ${escapeHtml(option.content)}</li>`)
     .join("");
-  const images = (question.images || [])
-    .filter((image) => image.url)
-    .map(
-      (image) => `<figure><img src="${image.url}" alt="${escapeHtml(image.caption || image.role)}" />
-        ${image.caption ? `<figcaption>${escapeHtml(image.caption)}</figcaption>` : ""}</figure>`,
-    )
-    .join("");
+  const images = (question.images || []).filter((image) => image.url).map(imageFigure).join("");
   const answer = question.answer
     ? `<div class="q-answer"><span class="label">答案</span>${escapeHtml(question.answer)}
        ${question.analysis ? `<div class="analysis"><span class="label">解析</span>${escapeHtml(question.analysis)}</div>` : ""}</div>`
@@ -526,13 +693,7 @@ function questionCard(question) {
 
 function materialBlock(group) {
   if (!group || !String(group.material || "").trim()) return "";
-  const images = (group.images || [])
-    .filter((image) => image.url)
-    .map(
-      (image) => `<figure><img src="${image.url}" alt="${escapeHtml(image.caption || image.role)}" />
-        ${image.caption ? `<figcaption>${escapeHtml(image.caption)}</figcaption>` : ""}</figure>`,
-    )
-    .join("");
+  const images = (group.images || []).filter((image) => image.url).map(imageFigure).join("");
   return `<section class="q-material"><span class="m-title">材料</span>${escapeHtml(group.material)}${
     images ? `<div class="q-images">${images}</div>` : ""
   }</section>`;
@@ -558,9 +719,10 @@ function renderPractice(practice) {
      <span class="hint">共 ${practice.questions.length} 题 · 候选 ${practice.stats.candidates} · 尚未保存</span></div>`,
   );
   const diff = practice.stats.by_difficulty;
+  const byType = practice.stats.by_type || {};
   const groupAdded = practice.stats.group_added || 0;
   parts.push(
-    `<div class="practice-meta">难度分布：${[1, 2, 3, 4, 5]
+    `<div class="practice-meta">题型：单选 ${byType["单项选择"] || 0} / 综合 ${byType["综合题"] || 0}　|　难度分布：${[1, 2, 3, 4, 5]
       .map((level) => `${level} 级 ${diff[String(level)] || 0}`)
       .join(" · ")}　|　知识点覆盖：${Object.keys(practice.stats.knowledge_coverage).length} 个${
       groupAdded ? `　|　整组补入 ${groupAdded} 题` : ""
@@ -1940,13 +2102,39 @@ document.querySelectorAll(".tab").forEach((tab) => {
     state.mode = tab.dataset.mode;
     $("pane-curriculum").classList.toggle("hidden", state.mode !== "curriculum");
     $("pane-knowledge").classList.toggle("hidden", state.mode !== "knowledge");
+    updateScopeSummary();
     refreshAvailability();
   };
 });
 
 $("knowledgeSearch").oninput = (event) => filterKnowledge(event.target.value);
 $("clearSectionsBtn").onclick = clearSections;
+$("scenarioSelect").onchange = applyScenario;
+$("difficultyChips").querySelectorAll(".chip").forEach((chip) => {
+  chip.onclick = () => applyDifficulty(chip);
+});
+document.querySelectorAll("[data-stepper]").forEach((button) => {
+  button.onclick = () => {
+    const input = $(`${button.dataset.stepper}Input`);
+    const next = (Number(input.value) || 0) + Number(button.dataset.delta);
+    input.value = String(Math.max(0, Math.min(50, next)));
+    updateTypeTotal();
+  };
+});
+$("typeChoiceInput").oninput = updateTypeTotal;
+$("typeCompositeInput").oninput = updateTypeTotal;
+$("regionSelect").onchange = refreshAvailability;
+$("yearChips").querySelectorAll(".chip").forEach((chip) => {
+  chip.onclick = () => {
+    $("yearChips").querySelectorAll(".chip").forEach((node) => node.classList.toggle("active", node === chip));
+    refreshAvailability();
+  };
+});
+$("templateSaveBtn").onclick = saveTemplate;
+$("templateLoadBtn").onclick = loadTemplate;
 $("generateBtn").onclick = generate;
+applyScenario();
+updateScopeSummary();
 $("savePracticeBtn").onclick = savePractice;
 $("cwUploadBtn").onclick = uploadCourseware;
 $("aiImportBtn").onclick = aiImport;

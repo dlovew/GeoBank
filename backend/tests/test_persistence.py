@@ -60,3 +60,22 @@ def test_save_without_candidates_fails(client) -> None:
     response = client.post("/api/practices", json={"section_code": SECTION_HEATING, "count": 2})
     assert response.status_code == 400
     assert "没有可保存的题目" in response.json()["detail"]
+
+
+def test_region_and_year_survive_roundtrip(client, make_question) -> None:
+    from app import db
+
+    assert db.SCHEMA_VERSION == 9
+    question = make_question(
+        publish=True,
+        content="地区年份测试题（  ）",
+        region="江苏",
+        year=2025,
+        options=[{"label": "A", "content": "甲"}, {"label": "B", "content": "乙"}],
+        answer="A",
+    )
+    assert question["region"] == "江苏"
+    assert question["year"] == 2025
+    with db.session() as connection:
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(questions)")}
+    assert {"region", "year"} <= columns

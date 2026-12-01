@@ -16,6 +16,7 @@ from . import (
     contract,
     coursewares,
     db,
+    docx_export,
     imports,
     multimodal,
     pdf as pdf_export,
@@ -37,6 +38,12 @@ class PracticeRequest(BaseModel):
     difficulty_quota: dict[str, int] | None = Field(
         default=None, description='各难度题量，如 {"1":2,"3":3,"5":1}'
     )
+    question_type_quota: dict[str, int] | None = Field(
+        default=None,
+        description='各题型题量，如 {"单项选择":4,"综合题":2}',
+    )
+    regions: list[str] = Field(default_factory=list, description="优先抽取的来源地区，如 江苏、全国")
+    year_from: int | None = Field(default=None, description="优先抽取该年份及之后的题，如 2023")
     seed: str = Field(default="", description="随机种子，同一 seed 结果可复现")
     max_per_code: int = Field(default=2, ge=1, le=10, description="同一知识点最多抽几题")
     include_answers: bool = True
@@ -45,6 +52,10 @@ class PracticeRequest(BaseModel):
 
 class PracticeSaveRequest(PracticeRequest):
     title: str = Field(default="", max_length=80, description="练习标题，留空用自动标题")
+
+
+class ReplaceRequest(BaseModel):
+    question_id: str = Field(min_length=1, description="用户在候选列表里选中的题目 id")
 
 
 def _bad_request(exc: Exception) -> HTTPException:
@@ -152,6 +163,9 @@ def _generate(payload: PracticeRequest) -> dict:
             knowledge_codes=payload.knowledge_codes,
             count=payload.count,
             difficulty_quota=_quota(payload),
+            question_type_quota=payload.question_type_quota,
+            regions=payload.regions,
+            year_from=payload.year_from,
             seed=payload.seed,
             max_per_code=payload.max_per_code,
             include_answers=True,
@@ -218,19 +232,56 @@ def _version(version: str) -> str:
     return version
 
 
+def _render_options(
+    answers: str | None,
+    source: str | None,
+    analysis: bool | None,
+    paper: str | None,
+    blank: bool | None,
+) -> dict:
+    return {
+        "answers": answers,
+        "source": source,
+        "analysis": analysis,
+        "paper": paper,
+        "blank": blank,
+    }
+
+
 @router.get("/practices/{practice_id}/print", response_class=HTMLResponse, tags=["practice"])
-def print_practice(practice_id: str, version: str = "student") -> HTMLResponse:
-    """打印页：浏览器打开后直接 Ctrl+P 存 PDF，样式已按 A4 适配。"""
-    record = _load_practice(practice_id)
-    return HTMLResponse(print_view.render(record, _version(version)))
+def print_practice(
+    practice_id: str,
+    version: str = "student",
+    answers: str | None = Query(default=None, description="答案位置：tail 卷尾 / post 题后 / none 不显示"),
+    source: str | None = Query(default=None, description="试题来源：before 题文前 / answer 答案处 / none 不显示"),
+    analysis: bool | None = Query(default=None, description="是否输出解析"),
+    paper: str | None = Query(default=None, description="纸张大小：a4 / a3"),
+    blank: bool | None = Query(default=None, description="是否在题后留作答区域"),
+) -> HTMLResponse:
+    """打印页：浏览器打开后直接 Ctrl+P 存 PDF，样式已按纸张适配。"""
+    record = practice.with_usage(_load_practice(practice_id))
+    options = _render_options(answers, source, analysis, paper, blank)
+    return HTMLResponse(
+        print_view.render(record, _version(version), options=options),
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/practices/{practice_id}/export", tags=["practice"])
-def export_practice_html(practice_id: str, version: str = "student") -> Response:
+def export_practice_html(
+    practice_id: str,
+    version: str = "student",
+    answers: str | None = Query(default=None),
+    source: str | None = Query(default=None),
+    analysis: bool | None = Query(default=None),
+    paper: str | None = Query(default=None),
+    blank: bool | None = Query(default=None),
+) -> Response:
     """自包含 HTML（图片转 data URI），可离线分发或另存。"""
-    record = _load_practice(practice_id)
+    record = practice.with_usage(_load_practice(practice_id))
     chosen = _version(version)
-    body = print_view.render(record, chosen, embed_images=True)
+    options = _render_options(answers, source, analysis, paper, blank)
+    body = print_view.render(record, chosen, embed_images=True, options=options)
     name = quote(print_view.filename(record, chosen))
     return Response(
         content=body,
@@ -242,11 +293,20 @@ def export_practice_html(practice_id: str, version: str = "student") -> Response
 
 
 @router.get("/practices/{practice_id}/pdf", tags=["practice"])
-def practice_pdf(practice_id: str, version: str = "student") -> Response:
-    record = _load_practice(practice_id)
+def practice_pdf(
+    practice_id: str,
+    version: str = "student",
+    answers: str | None = Query(default=None),
+    source: str | None = Query(default=None),
+    analysis: bool | None = Query(default=None),
+    paper: str | None = Query(default=None),
+    blank: bool | None = Query(default=None),
+) -> Response:
+    record = practice.with_usage(_load_practice(practice_id))
     chosen = _version(version)
+    options = _render_options(answers, source, analysis, paper, blank)
     try:
-        payload = pdf_export.build(record, chosen)
+        payload = pdf_export.build(record, chosen, options)
     except pdf_export.PdfUnavailable as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     name = quote(print_view.filename(record, chosen).replace(".html", ".pdf"))
@@ -259,16 +319,91 @@ def practice_pdf(practice_id: str, version: str = "student") -> Response:
     )
 
 
+@router.get("/practices/{practice_id}/docx", tags=["practice"])
+def practice_docx(
+    practice_id: str,
+    version: str = "student",
+    answers: str | None = Query(default=None),
+    source: str | None = Query(default=None),
+    analysis: bool | None = Query(default=None),
+    paper: str | None = Query(default=None),
+    blank: bool | None = Query(default=None),
+) -> Response:
+    """Word 导出：与打印页、PDF 共用同一套版式参数。"""
+    record = practice.with_usage(_load_practice(practice_id))
+    chosen = _version(version)
+    options = _render_options(answers, source, analysis, paper, blank)
+    payload = docx_export.build(record, chosen, options)
+    name = quote(print_view.filename(record, chosen).replace(".html", ".docx"))
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f"attachment; filename=practice-{practice_id[:8]}.docx; filename*=UTF-8''{name}"
+        },
+    )
+
+
+@router.get("/practices/{practice_id}/items/{position}/candidates", tags=["practice"])
+def practice_item_candidates(
+    practice_id: str, position: int, limit: int = Query(default=10, ge=1, le=15)
+) -> dict:
+    """换题候选：弹窗里展示，由用户手动挑一道。"""
+    try:
+        items = practice.candidates(practice_id, position, limit)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {
+        "items": [
+            {"question_id": snapshot.get("question_id"), "html": print_view.candidate_html(snapshot)}
+            for snapshot in items
+        ]
+    }
+
+
+@router.post("/practices/{practice_id}/items/{position}/replace", tags=["practice"])
+def replace_practice_item(practice_id: str, position: int, payload: ReplaceRequest) -> dict:
+    """按用户选中的候选题替换该位置。"""
+    try:
+        return practice.replace_item(practice_id, position, payload.question_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.get("/practices/{practice_id}/items/{position}/answer", tags=["practice"])
+def practice_item_answer(practice_id: str, position: int) -> dict:
+    """点题查看答案：按需下发，学生版页面里不内嵌答案。"""
+    record = _load_practice(practice_id)
+    item = next(
+        (entry for entry in record.get("items") or [] if entry["position"] == position), None
+    )
+    if item is None:
+        raise HTTPException(status_code=404, detail="题目不存在")
+    snapshot = item["snapshot"]
+    return {
+        "position": position,
+        "answer": snapshot.get("answer") or "",
+        "analysis": snapshot.get("analysis") or "",
+    }
+
+
 @router.get("/practice/availability", tags=["practice"])
 def practice_availability(
     section_code: str | None = None,
     section_codes: str = "",
     knowledge_codes: str = "",
+    regions: str = "",
+    year_from: int | None = None,
 ) -> dict:
     codes = [item for item in knowledge_codes.split(",") if item.strip()]
     sections = [item for item in section_codes.split(",") if item.strip()]
+    region_list = [item for item in regions.split(",") if item.strip()]
     try:
-        return practice.availability(section_code, codes, sections)
+        return practice.availability(section_code, codes, sections, region_list, year_from)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc.args[0] if exc.args else exc))
     except ValueError as exc:

@@ -78,7 +78,7 @@ GEOBANK_IMAGE=geobank:0.9.0 docker compose up -d
 
 ```text
 dlovew/geobank:latest                    # 公开，可匿名拉取
-dlovew/geobank:0.12.0
+dlovew/geobank:0.13.0
 dlovew/geobank:sha-<短哈希>
 ```
 

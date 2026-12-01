@@ -126,3 +126,52 @@ def test_max_per_code(client, make_question) -> None:
     assert len(data["questions"]) == 2
     codes = [code for question in data["questions"] for code in question["knowledge_codes"]]
     assert len(codes) == len(set(codes)), "max_per_code=1 时不同知识点才允许各出一题"
+
+
+def test_type_quota_and_region_year(client, make_question) -> None:
+    options = [{"label": "A", "content": "甲"}, {"label": "B", "content": "乙"}]
+    make_question(
+        publish=True,
+        content="江苏2025单选（  ）",
+        knowledge_points=[KP_HEATING],
+        options=options,
+        answer="A",
+        region="江苏",
+        year=2025,
+    )
+    make_question(
+        publish=True,
+        content="北京2020综合（  ）",
+        question_type="综合题",
+        knowledge_points=[KP_HEATING],
+        answer="简答",
+        region="北京",
+        year=2020,
+    )
+    availability = client.get(
+        f"/api/practice/availability?section_code={SECTION_HEATING}&regions=江苏&year_from=2023"
+    ).json()
+    assert availability["by_type"] == {"单项选择": 1, "综合题": 1}
+    assert availability["by_region"] == {"江苏": 1, "北京": 1}
+    assert availability["preferred"] == 1
+
+    data = client.post(
+        "/api/practice/generate",
+        json={
+            "section_code": SECTION_HEATING,
+            "count": 2,
+            "question_type_quota": {"单项选择": 1, "综合题": 1},
+            "regions": ["江苏"],
+            "year_from": 2023,
+            "seed": "region",
+        },
+    ).json()
+    assert data["stats"]["by_type"] == {"单项选择": 1, "综合题": 1}
+    assert data["filters"]["regions"] == ["江苏"]
+    assert data["filters"]["year_from"] == 2023
+
+    preferred = client.post(
+        "/api/practice/generate",
+        json={"section_code": SECTION_HEATING, "count": 1, "regions": ["江苏"], "year_from": 2023},
+    ).json()
+    assert preferred["questions"][0]["content"] == "江苏2025单选（  ）"

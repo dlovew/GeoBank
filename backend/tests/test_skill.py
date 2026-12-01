@@ -109,6 +109,55 @@ def test_pack_builds_importable_zip(tmp_path, client) -> None:
     assert data["counts"]["images_saved"] == 1
 
 
+def test_pack_makes_edge_white_transparent(tmp_path, client) -> None:
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (60, 60), "white")
+    ImageDraw.Draw(image).rectangle((15, 15, 44, 44), outline="black", width=3)
+    (tmp_path / "images").mkdir()
+    image.save(tmp_path / "images" / "q1.jpg", format="JPEG")
+    record = _record(
+        "pack 白底透明题（  ）",
+        question_type="综合题",
+        images=[
+            {
+                "file": "images/q1.jpg",
+                "role": "示意图",
+                "caption": "图1",
+                "spatial_meta": {"x-display_mm": [100, 80]},
+            }
+        ],
+    )
+    (tmp_path / "questions.jsonl").write_text(_jsonl([record]), encoding="utf-8")
+
+    result = _run_pack(tmp_path, "questions.jsonl")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with zipfile.ZipFile(tmp_path / "questions.zip") as archive:
+        body = json.loads(archive.read("questions.jsonl").decode("utf-8").strip())
+        assert body["images"][0]["file"] == "images/q1.png"
+        stored = archive.read("images/q1.png")
+    converted = Image.open(io.BytesIO(stored)).convert("RGBA")
+    assert converted.getpixel((0, 0))[3] == 0        # 边缘白底透明
+    assert converted.getpixel((30, 30))[3] == 255    # 图内白块保留
+    assert body["images"][0]["spatial_meta"]["x-display_mm"] == [
+        round(100 * converted.width / 60, 1),
+        round(80 * converted.height / 60, 1),
+    ]
+    imported = client.post(
+        "/api/import/zip",
+        files={"file": ("questions.zip", (tmp_path / "questions.zip").read_bytes(), "application/zip")},
+    )
+    assert imported.status_code == 200, imported.text
+    question_id = imported.json()["imported"][0]["id"]
+    stored_meta = client.get(f"/api/questions/{question_id}").json()["images"][0]["spatial_meta"]
+    assert stored_meta["x-display_mm"] == body["images"][0]["spatial_meta"]["x-display_mm"]
+
+    kept = _run_pack(tmp_path, "questions.jsonl", "--keep-white-background")
+    assert kept.returncode == 0, kept.stdout + kept.stderr
+    with zipfile.ZipFile(tmp_path / "questions.zip") as archive:
+        assert "images/q1.jpg" in archive.namelist()
+
+
 def test_pack_rejects_missing_image_then_allows_drop(tmp_path, client) -> None:
     record = _record(
         "pack 缺图题（  ）",

@@ -99,9 +99,9 @@ pytest
 
 镜像通过 GitHub Actions 构建并推送到 **Docker Hub**（`dlovew/geobank`，公开可匿名拉取）：
 
-- **push main**：每次合并到 main 自动构建，打 `latest` + 短 SHA 标签
-- **push tag `v*`**：推送版本标签（如 `v0.13.0`）触发，额外打 `0.13.0` 版本号标签
-- **workflow_dispatch**：在 Actions 页面手动触发
+- **push tag `v*`**：只有发版才构建，一次发布只跑一次；同时打 `latest` + 版本号（如 `0.13.0`） + 短 SHA 标签
+- **workflow_dispatch**：在 Actions 页面手动触发，用于补发或重建镜像
+- 日常提交到 main **不再**触发构建，镜像保持在上一次发布的状态
 
 构建依赖仓库 secret `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN`，缺失时 workflow 会直接报错。
 

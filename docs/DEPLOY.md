@@ -74,7 +74,7 @@ GEOBANK_IMAGE=geobank:0.9.0 docker compose up -d
 
 ### 3.3 GitHub Actions 多架构镜像
 
-推送到 `main` 或推送 `v*` 标签会自动构建 `linux/amd64` + `linux/arm64`，推送到 Docker Hub（含 QEMU 跨架构步骤）：
+推送 `v*` 标签（发版）才会自动构建 `linux/amd64` + `linux/arm64` 并推送到 Docker Hub（含 QEMU 跨架构步骤），每次发版同时更新 `latest`；日常提交到 `main` 不触发构建：
 
 ```text
 dlovew/geobank:latest                    # 公开，可匿名拉取
